@@ -6,6 +6,8 @@
 #include <exception>
 #include <stdexcept>
 
+#include "box.h"
+
 namespace coro {
 
 namespace detail {
@@ -153,6 +155,18 @@ class task {
  private:
   std::coroutine_handle<promise_type> coro_;
 };
+
+namespace _task {
+
+template <typename T, bool nothrow>
+struct _task final {
+  struct [[nodiscard]] type;
+};
+
+template <typename T, bool nothrow>
+struct _task<T, nothrow>::type {};
+
+}  // namespace _task
 
 }  // namespace coro
 
