@@ -5,12 +5,58 @@
 #include <coroutine>
 #include <exception>
 #include <memory>
+#include <utility>
 
 #include "coro/defs.h"
 
-namespace coro {
+namespace coro::detail {
 
-namespace detail {
+template <typename T>
+CORO_FUNC void result_t<T, true>::type::unhandled_exception() noexcept {
+  std::terminate();
+}
+
+template <typename T>
+CORO_FUNC decltype(auto) result_t<T, true>::type::result() noexcept {
+  return std::move(res).get();
+}
+
+template <typename T>
+template <typename... Args>
+CORO_FUNC void result_t<T, true>::type::set_value(Args &&...args) noexcept {
+  res.construct(std::forward<Args>(args)...);
+}
+
+template <typename T>
+CORO_INLINE void result_t<T, false>::type::unhandled_exception() {
+  res.reset();
+  utils::box_emplace(res.exception_ptr, std::current_exception());
+  res.result_type_ = result_type::exception;
+}
+
+template <typename T>
+CORO_INLINE decltype(auto) result_t<T, false>::type::result() {
+  if (res.result_type_ == result_type::exception) {
+    std::rethrow_exception(std::move(res.exception_ptr).get());
+  }
+
+  CORO_ASSERT(res.result_type_ == result_type::value);
+  return std::move(res.value).get();
+}
+
+template <typename T>
+template <typename... Args>
+CORO_INLINE void result_t<T, false>::type::set_value(Args &&...args) noexcept(
+    std::is_nothrow_constructible_v<T, Args...>) {
+  res.reset();
+  utils::box_emplace(res.value, std::forward<Args>(args)...);
+  res.result_type_ = result_type::value;
+}
+
+template <typename T, bool nothrow>
+task<T, nothrow>::type promise<T, nothrow>::get_return_object() noexcept {
+  return task{std::coroutine_handle<promise>::from_promise(*this)};
+}
 
 template <typename T>
 template <std::derived_from<promise_base<T>> Promise>
@@ -25,99 +71,8 @@ CORO_FUNC void promise_base<T>::set_continuation(
   continuation_ = continuation;
 }
 
-}  // namespace detail
-
-template <typename T>
-CORO_INLINE promise<T>::~promise() {
-  switch (result_type_) {
-    case result_type::value:
-      value_.~T();
-      break;
-    case result_type::exception:
-      exception_ptr_.~exception_ptr();
-      break;
-    default:
-      break;
-  }
-}
-
-template <typename T>
-CORO_FUNC task<T> promise<T>::get_return_object() noexcept {
-  return task<T>{std::coroutine_handle<promise>::from_promise(*this)};
-}
-
-template <typename T>
-CORO_FUNC void promise<T>::unhandled_exception() noexcept {
-  ::new (static_cast<void *>(std::addressof(exception_ptr_)))
-      std::exception_ptr(std::current_exception());
-  result_type_ = result_type::exception;
-}
-
-template <typename T>
-template <typename Value>
-  requires std::convertible_to<Value &&, T>
-CORO_FUNC void promise<T>::return_value(Value &&value) noexcept(
-    std::is_nothrow_constructible_v<T, Value &&>) {
-  ::new (static_cast<void *>(std::addressof(value_)))
-      T(std::forward<Value>(value));
-  result_type_ = result_type::value;
-}
-
-template <typename T>
-CORO_INLINE T &promise<T>::result() & {
-  if (result_type_ == result_type::exception) [[unlikely]] {
-    std::rethrow_exception(exception_ptr_);
-  }
-  return value_;
-}
-
-template <typename T>
-CORO_INLINE promise<T>::rvalue_type promise<T>::result() && {
-  if (result_type_ == result_type::exception) [[unlikely]] {
-    std::rethrow_exception(exception_ptr_);
-  }
-  return std::move(value_);
-}
-
-CORO_FUNC task<> promise<void>::get_return_object() noexcept {
-  return task{std::coroutine_handle<promise>::from_promise(*this)};
-}
-
-CORO_FUNC void promise<void>::unhandled_exception() noexcept {
-  exception_ptr_ = std::current_exception();
-}
-
-CORO_INLINE void promise<void>::result() const {
-  if (exception_ptr_) [[unlikely]] {
-    std::rethrow_exception(exception_ptr_);
-  }
-}
-
-template <typename T>
-CORO_FUNC task<T &> promise<T &>::get_return_object() noexcept {
-  return task<T &>{std::coroutine_handle<promise>::from_promise(*this)};
-}
-
-template <typename T>
-CORO_FUNC void promise<T &>::unhandled_exception() noexcept {
-  exception_ptr_ = std::current_exception();
-}
-
-template <typename T>
-CORO_FUNC void promise<T &>::return_value(T &value) noexcept {
-  value_ptr_ = std::addressof(value);
-}
-
-template <typename T>
-CORO_INLINE T &promise<T &>::result() & {
-  if (exception_ptr_) [[unlikely]] {
-    std::rethrow_exception(exception_ptr_);
-  }
-  return *value_ptr_;
-}
-
-template <typename T>
-struct task<T>::awaiter_base {
+template <typename T, bool nothrow>
+struct task<T, nothrow>::type::awaiter_base {
   explicit awaiter_base(std::coroutine_handle<promise_type> h) noexcept
       : coro(h) {}
 
@@ -133,19 +88,20 @@ struct task<T>::awaiter_base {
   std::coroutine_handle<promise_type> coro;
 };
 
-template <typename T>
-CORO_INLINE task<T>::~task() {
+template <typename T, bool nothrow>
+CORO_INLINE task<T, nothrow>::type::~type() {
   if (coro_) {
     coro_.destroy();
   }
 }
 
-template <typename T>
-CORO_INLINE task<T>::task(task &&rhs) noexcept
+template <typename T, bool nothrow>
+CORO_INLINE task<T, nothrow>::type::type(type &&rhs) noexcept
     : coro_(std::exchange(rhs.coro_, {})) {}
 
-template <typename T>
-CORO_INLINE task<T> &task<T>::operator=(task &&rhs) noexcept {
+template <typename T, bool nothrow>
+CORO_INLINE task<T, nothrow>::type &task<T, nothrow>::type::operator=(
+    type &&rhs) noexcept {
   if (this != std::addressof(rhs)) {
     if (coro_) {
       coro_.destroy();
@@ -155,13 +111,13 @@ CORO_INLINE task<T> &task<T>::operator=(task &&rhs) noexcept {
   return *this;
 }
 
-template <typename T>
-CORO_FUNC bool task<T>::is_ready() const noexcept {
+template <typename T, bool nothrow>
+CORO_FUNC bool task<T, nothrow>::type::is_ready() const noexcept {
   return !coro_ || coro_.done();
 }
 
-template <typename T>
-CORO_INLINE auto task<T>::operator co_await() const & {
+template <typename T, bool nothrow>
+CORO_INLINE auto task<T, nothrow>::type::operator co_await() const & {
   struct awaiter : awaiter_base {
     using awaiter_base::awaiter_base;
 
@@ -176,8 +132,8 @@ CORO_INLINE auto task<T>::operator co_await() const & {
   return awaiter{coro_};
 }
 
-template <typename T>
-CORO_INLINE auto task<T>::operator co_await() const && {
+template <typename T, bool nothrow>
+CORO_INLINE auto task<T, nothrow>::type::operator co_await() const && {
   struct awaiter : awaiter_base {
     using awaiter_base::awaiter_base;
     decltype(auto) await_resume() {
@@ -191,12 +147,12 @@ CORO_INLINE auto task<T>::operator co_await() const && {
   return awaiter{coro_};
 }
 
-template <typename T>
-CORO_FUNC std::coroutine_handle<typename task<T>::promise_type>
-task<T>::get_handle() noexcept {
+template <typename T, bool nothrow>
+CORO_FUNC std::coroutine_handle<typename task<T, nothrow>::type::promise_type>
+task<T, nothrow>::type::get_handle() noexcept {
   return coro_;
 }
 
-}  // namespace coro
+}  // namespace coro::detail
 
 #endif  // CORO_DETAIL_CORE_TASK_INL

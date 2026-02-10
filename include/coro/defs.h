@@ -1,7 +1,10 @@
 #ifndef CORO_DEFS_H
 #define CORO_DEFS_H
 
+#include <cassert>
 #include <new>
+
+#define CORO_ASSERT assert
 
 static constexpr std::size_t kCachelineSize =
     std::hardware_destructive_interference_size;
@@ -24,7 +27,7 @@ static constexpr std::size_t kCachelineSize =
 #define CORO_INLINE __inline__ __attribute__((__always_inline__))
 #define CORO_NOINLINE __attribute__((__noinline__))
 #define CORO_FUNC \
-__inline__ __attribute__((__always_inline__, __nothrow__, __artificial__))
+  __inline__ __attribute__((__always_inline__, __nothrow__, __artificial__))
 #elif defined(CORO_COMPILER_MSVC)
 #define CORO_INLINE __forceinline
 #define CORO_NOINLINE __declspec(noinline)
