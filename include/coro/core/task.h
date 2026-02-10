@@ -6,7 +6,8 @@
 #include <exception>
 #include <stdexcept>
 
-#include "box.h"
+#include "coro/utils/box.h"
+#include "coro/utils/expected.h"
 
 namespace coro {
 
@@ -15,6 +16,61 @@ namespace detail {
 class broken_promise : public std::logic_error {
  public:
   broken_promise() : std::logic_error("broken promise") {}
+};
+
+template <typename T, bool nothrow>
+struct result_t final {
+  struct type;
+};
+
+template <typename T>
+struct result_t<T, true> final {
+  struct type {
+    utils::box<T> res;
+
+    void unhandled_exception() noexcept;
+
+    decltype(auto) result() noexcept;
+
+    template <typename... Args>
+    void set_value(Args &&...args) noexcept;
+  };
+};
+
+template <typename T>
+struct result_t<T, false> final {
+  struct type {
+    using result_type = utils::expected<T>::result_type;
+    utils::expected<T> res;
+
+    void unhandled_exception();
+
+    decltype(auto) result();
+
+    template <typename... Args>
+    void set_value(Args &&...args) noexcept(
+        std::is_nothrow_constructible_v<T, Args...>);
+  };
+};
+
+template <typename T, bool nothrow>
+struct return_value_or_void {
+  struct type : result_t<T, nothrow>::type {
+    template <typename Value = T>
+      requires std::convertible_to<Value, T> &&
+               std::constructible_from<T, Value>
+    void return_value(Value &&value) noexcept(
+        std::is_nothrow_constructible_v<T, Value>) {
+      this->set_value(std::forward<Value>(value));
+    }
+  };
+};
+
+template <bool nothrow>
+struct return_value_or_void<void, nothrow> {
+  struct type : result_t<void, nothrow>::type {
+    void return_void() noexcept { this->set_value(); }
+  };
 };
 
 template <typename T>
@@ -51,99 +107,36 @@ class promise_base {
   std::coroutine_handle<> continuation_{std::noop_coroutine()};
 };
 
-}  // namespace detail
-
-template <typename T>
-class task;
-
-template <typename T>
-class promise final : public detail::promise_base<T> {
-  enum class result_type { empty, value, exception };
-
-  using rvalue_type =
-      std::conditional_t<std::is_arithmetic_v<T> || std::is_pointer_v<T>, T,
-                         T &&>;
-
- public:
-  promise() noexcept {}
-  ~promise();
-
-  task<T> get_return_object() noexcept;
-
-  void unhandled_exception() noexcept;
-
-  template <typename Value>
-    requires std::convertible_to<Value &&, T>
-  void return_value(Value &&value) noexcept(
-      std::is_nothrow_constructible_v<T, Value &&>);
-
-  T &result() &;
-  rvalue_type result() &&;
-
- private:
-  result_type result_type_{result_type::empty};
-
-  union {
-    T value_;
-    std::exception_ptr exception_ptr_;
-  };
+template <typename T, bool nothrow>
+struct task final {
+  class [[nodiscard]] type;
 };
 
-template <>
-class promise<void> final : public detail::promise_base<void> {
- public:
-  promise() noexcept = default;
-  ~promise() noexcept = default;
+template <typename T, bool nothrow>
+struct promise final : promise_base<T>, return_value_or_void<T, nothrow>::type {
+  using task = task<T, nothrow>::type;
 
-  task<void> get_return_object() noexcept;
-
-  void unhandled_exception() noexcept;
-
-  constexpr void return_void() const noexcept {}
-
-  void result() const;
-
- private:
-  std::exception_ptr exception_ptr_{nullptr};
+  task get_return_object() noexcept;
 };
 
-template <typename T>
-class promise<T &> final : public detail::promise_base<T &> {
- public:
-  promise() noexcept = default;
-  ~promise() noexcept = default;
-
-  task<T &> get_return_object() noexcept;
-
-  void unhandled_exception() noexcept;
-
-  void return_value(T &value) noexcept;
-
-  T &result() &;
-
- private:
-  T *value_ptr_{nullptr};
-  std::exception_ptr exception_ptr_{nullptr};
-};
-
-template <typename T = void>
-class task {
+template <typename T, bool nothrow>
+class task<T, nothrow>::type {
   struct awaiter_base;
 
  public:
-  using promise_type = promise<T>;
+  using promise_type = promise<T, nothrow>;
   using value_type = T;
 
-  task() noexcept = default;
-  explicit task(std::coroutine_handle<promise_type> h) noexcept : coro_(h) {}
+  type() noexcept = default;
+  explicit type(std::coroutine_handle<promise_type> h) noexcept : coro_(h) {}
 
-  ~task();
+  ~type();
 
-  task(const task &) = delete;
-  task &operator=(const task &) = delete;
+  type(const type &) = delete;
+  type &operator=(const type &) = delete;
 
-  task(task &&rhs) noexcept;
-  task &operator=(task &&rhs) noexcept;
+  type(type &&rhs) noexcept;
+  type &operator=(type &&rhs) noexcept;
 
   [[nodiscard]] bool is_ready() const noexcept;
 
@@ -156,17 +149,13 @@ class task {
   std::coroutine_handle<promise_type> coro_;
 };
 
-namespace _task {
+}  // namespace detail
 
-template <typename T, bool nothrow>
-struct _task final {
-  struct [[nodiscard]] type;
-};
+template <typename T = void>
+using task = typename detail::task<T, false>::type;
 
-template <typename T, bool nothrow>
-struct _task<T, nothrow>::type {};
-
-}  // namespace _task
+template <typename T = void>
+using nothrow_task = typename detail::task<T, true>::type;
 
 }  // namespace coro
 
