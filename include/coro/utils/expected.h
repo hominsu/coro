@@ -2,6 +2,7 @@
 #define CORO_UTILS_EXPECTED_H
 
 #include <exception>
+#include <utility>
 
 #include "coro/utils/box.h"
 
@@ -11,7 +12,7 @@ template <typename T>
 struct expected {
   enum class result_type { empty, value, exception };
 
-  result_type result_type_{result_type::empty};
+  result_type type{result_type::empty};
   union {
     box<T> value;
     box<std::exception_ptr> exception_ptr;
@@ -21,7 +22,7 @@ struct expected {
   ~expected() { reset(); }
 
   void reset() noexcept {
-    switch (std::exchange(result_type_, result_type::empty)) {
+    switch (std::exchange(type, result_type::empty)) {
       case result_type::value:
         box_destroy(value);
         break;
