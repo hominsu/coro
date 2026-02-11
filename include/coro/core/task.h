@@ -3,59 +3,42 @@
 
 #include <concepts>
 #include <coroutine>
-#include <exception>
 #include <stdexcept>
 
-#include "coro/utils/box.h"
 #include "coro/utils/expected.h"
+#include "coro/utils/payload.h"
 
 namespace coro {
 
 namespace detail {
 
-class broken_promise : public std::logic_error {
+class broken_promise final : public std::logic_error {
  public:
   broken_promise() : std::logic_error("broken promise") {}
 };
 
 template <typename T, bool nothrow>
-struct result_t final {
-  struct type;
-};
-
-template <typename T>
-struct result_t<T, true> final {
+struct result {
   struct type {
-    utils::box<T> res;
+    using value_type =
+        std::conditional_t<nothrow, utils::payload<T>, utils::expected<T>>;
+    using result_type = value_type::result_type;
+
+    value_type res;
 
     void unhandled_exception() noexcept;
 
-    decltype(auto) result() noexcept;
-
-    template <typename... Args>
-    void set_value(Args &&...args) noexcept;
-  };
-};
-
-template <typename T>
-struct result_t<T, false> final {
-  struct type {
-    using result_type = utils::expected<T>::result_type;
-    utils::expected<T> res;
-
-    void unhandled_exception();
-
-    decltype(auto) result();
+    decltype(auto) result() noexcept(nothrow);
 
     template <typename... Args>
     void set_value(Args &&...args) noexcept(
-        std::is_nothrow_constructible_v<T, Args...>);
+        nothrow || std::is_nothrow_constructible_v<T, Args...>);
   };
 };
 
 template <typename T, bool nothrow>
 struct return_value_or_void {
-  struct type : result_t<T, nothrow>::type {
+  struct type : result<T, nothrow>::type {
     template <typename Value = T>
       requires std::convertible_to<Value, T> &&
                std::constructible_from<T, Value>
@@ -68,7 +51,7 @@ struct return_value_or_void {
 
 template <bool nothrow>
 struct return_value_or_void<void, nothrow> {
-  struct type : result_t<void, nothrow>::type {
+  struct type : result<void, nothrow>::type {
     void return_void() noexcept { this->set_value(); }
   };
 };

@@ -3,7 +3,6 @@
 
 #include <concepts>
 #include <coroutine>
-#include <exception>
 #include <memory>
 #include <utility>
 
@@ -11,46 +10,38 @@
 
 namespace coro::detail {
 
-template <typename T>
-CORO_FUNC void result_t<T, true>::type::unhandled_exception() noexcept {
-  std::terminate();
+template <typename T, bool nothrow>
+CORO_FUNC void result<T, nothrow>::type::unhandled_exception() noexcept {
+  if constexpr (nothrow) {
+    std::terminate();
+  } else {
+    res.reset();
+    utils::box_emplace(res.exception_ptr, std::current_exception());
+    res.type = result_type::exception;
+  }
 }
 
-template <typename T>
-CORO_FUNC decltype(auto) result_t<T, true>::type::result() noexcept {
-  return std::move(res).get();
-}
-
-template <typename T>
-template <typename... Args>
-CORO_FUNC void result_t<T, true>::type::set_value(Args &&...args) noexcept {
-  res.construct(std::forward<Args>(args)...);
-}
-
-template <typename T>
-CORO_INLINE void result_t<T, false>::type::unhandled_exception() {
-  res.reset();
-  utils::box_emplace(res.exception_ptr, std::current_exception());
-  res.result_type_ = result_type::exception;
-}
-
-template <typename T>
-CORO_INLINE decltype(auto) result_t<T, false>::type::result() {
-  if (res.result_type_ == result_type::exception) {
-    std::rethrow_exception(std::move(res.exception_ptr).get());
+template <typename T, bool nothrow>
+CORO_FUNC decltype(auto) result<T, nothrow>::type::result() noexcept(
+    nothrow) {
+  if constexpr (!nothrow) {
+    if (res.type == result_type::exception) {
+      std::rethrow_exception(std::move(res.exception_ptr).get());
+    }
   }
 
-  CORO_ASSERT(res.result_type_ == result_type::value);
+  CORO_ASSERT(res.type == result_type::value);
   return std::move(res.value).get();
 }
 
-template <typename T>
+template <typename T, bool nothrow>
 template <typename... Args>
-CORO_INLINE void result_t<T, false>::type::set_value(Args &&...args) noexcept(
-    std::is_nothrow_constructible_v<T, Args...>) {
+CORO_FUNC void result<T, nothrow>::type::set_value(
+    Args &&...args) noexcept(nothrow ||
+                             std::is_nothrow_constructible_v<T, Args...>) {
   res.reset();
   utils::box_emplace(res.value, std::forward<Args>(args)...);
-  res.result_type_ = result_type::value;
+  res.type = result_type::value;
 }
 
 template <typename T, bool nothrow>
@@ -123,7 +114,7 @@ CORO_INLINE auto task<T, nothrow>::type::operator co_await() const & {
 
     decltype(auto) await_resume() {
       if (!this->coro) {
-        throw detail::broken_promise{};
+        throw broken_promise{};
       }
       return this->coro.promise().result();
     }
@@ -138,7 +129,7 @@ CORO_INLINE auto task<T, nothrow>::type::operator co_await() const && {
     using awaiter_base::awaiter_base;
     decltype(auto) await_resume() {
       if (!this->coro) {
-        throw detail::broken_promise{};
+        throw broken_promise{};
       }
       return std::move(this->coro.promise()).result();
     }
