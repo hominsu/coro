@@ -28,7 +28,8 @@ struct result {
 
     void unhandled_exception() noexcept;
 
-    decltype(auto) result() noexcept(nothrow);
+    decltype(auto) result() & noexcept(nothrow);
+    decltype(auto) result() && noexcept(nothrow);
 
     template <typename... Args>
     void set_value(Args &&...args) noexcept(
