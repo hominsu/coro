@@ -27,7 +27,7 @@ CORO_INLINE decltype(auto) result<T, nothrow>::type::result() & noexcept(
     nothrow) {
   if constexpr (!nothrow) {
     if (res.type == result_type::exception) {
-      std::rethrow_exception(std::move(res.exception_ptr).get());
+      std::rethrow_exception(res.exception_ptr.get());
     }
   }
 
