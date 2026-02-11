@@ -104,7 +104,26 @@ struct promise final : promise_base<T>, return_value_or_void<T, nothrow>::type {
 };
 
 template <typename T, bool nothrow>
-class task<T, nothrow>::type {
+class coro_holder {
+ public:
+  using promise_type = promise<T, nothrow>;
+
+  coro_holder() noexcept = default;
+  explicit coro_holder(std::coroutine_handle<promise_type> h) noexcept;
+  ~coro_holder();
+
+  coro_holder(const coro_holder &) = delete;
+  coro_holder &operator=(const coro_holder &) = delete;
+
+  coro_holder(coro_holder &&rhs) noexcept;
+  coro_holder &operator=(coro_holder &&rhs) noexcept;
+
+ protected:
+  std::coroutine_handle<promise_type> coro;
+};
+
+template <typename T, bool nothrow>
+class task<T, nothrow>::type final : public coro_holder<T, nothrow> {
   struct awaiter_base;
 
  public:
@@ -112,15 +131,8 @@ class task<T, nothrow>::type {
   using value_type = T;
 
   type() noexcept = default;
-  explicit type(std::coroutine_handle<promise_type> h) noexcept : coro_(h) {}
-
-  ~type();
-
-  type(const type &) = delete;
-  type &operator=(const type &) = delete;
-
-  type(type &&rhs) noexcept;
-  type &operator=(type &&rhs) noexcept;
+  explicit type(std::coroutine_handle<promise_type> h) noexcept
+      : coro_holder<T, nothrow>(h) {}
 
   [[nodiscard]] bool is_ready() const noexcept;
 
@@ -128,9 +140,6 @@ class task<T, nothrow>::type {
   auto operator co_await() const &&;
 
   std::coroutine_handle<promise_type> get_handle() noexcept;
-
- private:
-  std::coroutine_handle<promise_type> coro_;
 };
 
 }  // namespace detail
