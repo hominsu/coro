@@ -4,6 +4,7 @@
 #include <concepts>
 #include <coroutine>
 #include <memory>
+#include <type_traits>
 #include <utility>
 
 #include "coro/defs.h"
@@ -11,7 +12,7 @@
 namespace coro::detail {
 
 template <typename T, bool nothrow>
-CORO_FUNC void result<T, nothrow>::type::unhandled_exception() noexcept {
+CORO_INLINE void result<T, nothrow>::type::unhandled_exception() noexcept {
   if constexpr (nothrow) {
     std::terminate();
   } else {
@@ -22,7 +23,20 @@ CORO_FUNC void result<T, nothrow>::type::unhandled_exception() noexcept {
 }
 
 template <typename T, bool nothrow>
-CORO_FUNC decltype(auto) result<T, nothrow>::type::result() noexcept(
+CORO_INLINE decltype(auto) result<T, nothrow>::type::result() & noexcept(
+    nothrow) {
+  if constexpr (!nothrow) {
+    if (res.type == result_type::exception) {
+      std::rethrow_exception(std::move(res.exception_ptr).get());
+    }
+  }
+
+  CORO_ASSERT(res.type == result_type::value);
+  return res.value.get();
+}
+
+template <typename T, bool nothrow>
+CORO_INLINE decltype(auto) result<T, nothrow>::type::result() && noexcept(
     nothrow) {
   if constexpr (!nothrow) {
     if (res.type == result_type::exception) {
@@ -36,7 +50,7 @@ CORO_FUNC decltype(auto) result<T, nothrow>::type::result() noexcept(
 
 template <typename T, bool nothrow>
 template <typename... Args>
-CORO_FUNC void result<T, nothrow>::type::set_value(
+CORO_INLINE void result<T, nothrow>::type::set_value(
     Args &&...args) noexcept(nothrow ||
                              std::is_nothrow_constructible_v<T, Args...>) {
   res.reset();
