@@ -9,5 +9,6 @@ endif ()
 
 include(CMakeDependentOption)
 
+cmake_dependent_option(${PROJECT_NAME_UPPER}_BUILD_TESTS "Build ${PROJECT_NAME} tests." ON "${PROJECT_NAME}_IS_TOP_LEVEL" OFF)
 cmake_dependent_option(${PROJECT_NAME_UPPER}_BUILD_EXAMPLES "Build ${PROJECT_NAME} examples." ON "${PROJECT_NAME}_IS_TOP_LEVEL" OFF)
 cmake_dependent_option(${PROJECT_NAME_UPPER}_BUILD_BENCHMARKS "Build ${PROJECT_NAME} benchmarks." ON "${PROJECT_NAME}_IS_TOP_LEVEL" OFF)
