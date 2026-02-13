@@ -1,6 +1,7 @@
 #include <cstdio>
 #include <stdexcept>
 
+#include "coro/core/sync_manual_reset_event.h"
 #include "coro/coro.h"
 
 coro::task<int> bar(int i) {
@@ -34,6 +35,17 @@ coro::task<void> reuse_exception_task() {
 }
 
 int main() {
+  {
+    auto t = coro::make_sync_wait_task([]() -> coro::task<int> {
+      co_return co_await foo(100);
+    }());
+
+    coro::sync_manual_reset_event event;
+    t.start(event);
+    event.wait();
+    std::printf("%d\n", t.result());
+  }
+
   {
     auto t = foo(100);
     try {

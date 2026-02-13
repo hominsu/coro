@@ -47,12 +47,12 @@ CORO_FUNC void sync_wait_task<T, nothrow>::type::start(
 }
 
 template <typename T, bool nothrow>
-CORO_INLINE auto sync_wait_task<T, nothrow>::type::operator co_await() const& {
+CORO_INLINE auto sync_wait_task<T, nothrow>::type::result() const& {
   return this->coro.promise().result();
 }
 
 template <typename T, bool nothrow>
-CORO_INLINE auto sync_wait_task<T, nothrow>::type::operator co_await() const&& {
+CORO_INLINE auto sync_wait_task<T, nothrow>::type::result() const&& {
   return std::move(this->coro.promise()).result();
 }
 
