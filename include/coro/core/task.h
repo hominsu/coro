@@ -5,12 +5,12 @@
 #include <coroutine>
 #include <stdexcept>
 
-#include "coro/utils/expected.h"
-#include "coro/utils/payload.h"
+#include "coro/utils/coro_holder.h"
+#include "coro/utils/coro_result.h"
 
 namespace coro {
 
-namespace detail {
+namespace _task {
 
 class broken_promise final : public std::logic_error {
  public:
@@ -18,28 +18,8 @@ class broken_promise final : public std::logic_error {
 };
 
 template <typename T, bool nothrow>
-struct result {
-  struct type {
-    using value_type =
-        std::conditional_t<nothrow, utils::payload<T>, utils::expected<T>>;
-    using result_type = value_type::result_type;
-
-    value_type res;
-
-    void unhandled_exception() noexcept;
-
-    decltype(auto) result() & noexcept(nothrow);
-    decltype(auto) result() && noexcept(nothrow);
-
-    template <typename... Args>
-    void set_value(Args &&...args) noexcept(
-        nothrow || std::is_nothrow_constructible_v<T, Args...>);
-  };
-};
-
-template <typename T, bool nothrow>
 struct return_value_or_void {
-  struct type : result<T, nothrow>::type {
+  struct type : utils::result<T, nothrow>::type {
     template <typename Value = T>
       requires std::convertible_to<Value, T> &&
                std::constructible_from<T, Value>
@@ -52,7 +32,7 @@ struct return_value_or_void {
 
 template <bool nothrow>
 struct return_value_or_void<void, nothrow> {
-  struct type : result<void, nothrow>::type {
+  struct type : utils::result<void, nothrow>::type {
     void return_void() noexcept { this->set_value(); }
   };
 };
@@ -104,26 +84,8 @@ struct promise final : promise_base<T>, return_value_or_void<T, nothrow>::type {
 };
 
 template <typename T, bool nothrow>
-class coro_holder {
- public:
-  using promise_type = promise<T, nothrow>;
-
-  coro_holder() noexcept = default;
-  explicit coro_holder(std::coroutine_handle<promise_type> h) noexcept;
-  ~coro_holder();
-
-  coro_holder(const coro_holder &) = delete;
-  coro_holder &operator=(const coro_holder &) = delete;
-
-  coro_holder(coro_holder &&rhs) noexcept;
-  coro_holder &operator=(coro_holder &&rhs) noexcept;
-
- protected:
-  std::coroutine_handle<promise_type> coro;
-};
-
-template <typename T, bool nothrow>
-class task<T, nothrow>::type final : public coro_holder<T, nothrow> {
+class task<T, nothrow>::type final
+    : public utils::coro_holder<promise<T, nothrow>> {
   struct awaiter_base;
 
  public:
@@ -132,7 +94,7 @@ class task<T, nothrow>::type final : public coro_holder<T, nothrow> {
 
   type() noexcept = default;
   explicit type(std::coroutine_handle<promise_type> h) noexcept
-      : coro_holder<T, nothrow>(h) {}
+      : utils::coro_holder<promise_type>(h) {}
 
   [[nodiscard]] bool is_ready() const noexcept;
 
@@ -142,13 +104,13 @@ class task<T, nothrow>::type final : public coro_holder<T, nothrow> {
   std::coroutine_handle<promise_type> get_handle() noexcept;
 };
 
-}  // namespace detail
+}  // namespace _task
 
 template <typename T = void>
-using task = typename detail::task<T, false>::type;
+using task = _task::task<T, false>::type;
 
 template <typename T = void>
-using nothrow_task = typename detail::task<T, true>::type;
+using nothrow_task = _task::task<T, true>::type;
 
 }  // namespace coro
 

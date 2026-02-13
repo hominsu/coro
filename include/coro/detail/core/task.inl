@@ -3,59 +3,12 @@
 
 #include <concepts>
 #include <coroutine>
-#include <memory>
 #include <type_traits>
 #include <utility>
 
 #include "coro/defs.h"
 
-namespace coro::detail {
-
-template <typename T, bool nothrow>
-CORO_INLINE void result<T, nothrow>::type::unhandled_exception() noexcept {
-  if constexpr (nothrow) {
-    std::terminate();
-  } else {
-    res.reset();
-    utils::box_emplace(res.exception_ptr, std::current_exception());
-    res.type = result_type::exception;
-  }
-}
-
-template <typename T, bool nothrow>
-CORO_INLINE decltype(auto) result<T, nothrow>::type::result() & noexcept(
-    nothrow) {
-  if constexpr (!nothrow) {
-    if (res.type == result_type::exception) {
-      std::rethrow_exception(res.exception_ptr.get());
-    }
-  }
-
-  CORO_ASSERT(res.type == result_type::value);
-  return res.value.get();
-}
-
-template <typename T, bool nothrow>
-CORO_INLINE decltype(auto) result<T, nothrow>::type::result() && noexcept(
-    nothrow) {
-  if constexpr (!nothrow) {
-    if (res.type == result_type::exception) {
-      std::rethrow_exception(res.exception_ptr.get());
-    }
-  }
-
-  CORO_ASSERT(res.type == result_type::value);
-  return std::move(res.value).get();
-}
-
-template <typename T, bool nothrow>
-template <typename... Args>
-CORO_INLINE void result<T, nothrow>::type::set_value(Args &&...args) noexcept(
-    nothrow || std::is_nothrow_constructible_v<T, Args...>) {
-  res.reset();
-  utils::box_emplace(res.value, std::forward<Args>(args)...);
-  res.type = result_type::value;
-}
+namespace coro::_task {
 
 template <typename T>
 template <std::derived_from<promise_base<T>> Promise>
@@ -74,34 +27,6 @@ template <typename T, bool nothrow>
 CORO_FUNC task<T, nothrow>::type
 promise<T, nothrow>::get_return_object() noexcept {
   return task{std::coroutine_handle<promise>::from_promise(*this)};
-}
-
-template <typename T, bool nothrow>
-CORO_FUNC coro_holder<T, nothrow>::coro_holder(
-    std::coroutine_handle<promise_type> h) noexcept
-    : coro(h) {}
-
-template <typename T, bool nothrow>
-CORO_INLINE coro_holder<T, nothrow>::~coro_holder() {
-  if (coro) {
-    coro.destroy();
-  }
-}
-
-template <typename T, bool nothrow>
-CORO_FUNC coro_holder<T, nothrow>::coro_holder(coro_holder &&rhs) noexcept
-    : coro(std::exchange(rhs.coro, {})) {}
-
-template <typename T, bool nothrow>
-CORO_FUNC coro_holder<T, nothrow> &coro_holder<T, nothrow>::operator=(
-    coro_holder &&rhs) noexcept {
-  if (this != std::addressof(rhs)) {
-    if (coro) {
-      coro.destroy();
-    }
-    coro = std::exchange(rhs.coro, {});
-  }
-  return *this;
 }
 
 template <typename T, bool nothrow>
@@ -163,6 +88,6 @@ task<T, nothrow>::type::get_handle() noexcept {
   return this->coro;
 }
 
-}  // namespace coro::detail
+}  // namespace coro::_task
 
 #endif  // CORO_DETAIL_CORE_TASK_INL
