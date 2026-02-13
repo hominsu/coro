@@ -158,7 +158,7 @@ template <typename T, typename... Args>
     std::is_nothrow_constructible_v<T, Args...>) {
   auto* p = ::new (std::addressof(b)) box<T>{};
   scope_guard guard{[p]() noexcept { p->~box(); }};
-  auto& t = b.construct(std::forward<Args>(args)...);
+  decltype(auto) t = b.construct(std::forward<Args>(args)...);
   guard.release();
   return t;
 }
@@ -168,7 +168,7 @@ template <typename T, typename Func>
     std::is_nothrow_invocable_v<Func>) {
   auto* p = ::new (std::addressof(b)) box<T>{};
   scope_guard guard{[p]() noexcept { p->~box(); }};
-  auto& t = b.construct_with(std::forward<Func>(func));
+  decltype(auto) t = b.construct_with(std::forward<Func>(func));
   guard.release();
   return t;
 }

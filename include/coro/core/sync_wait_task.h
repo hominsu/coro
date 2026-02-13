@@ -3,6 +3,7 @@
 
 #include <concepts>
 #include <coroutine>
+#include <utility>
 
 #include "coro/defs.h"
 #include "coro/type_traits.h"
@@ -94,8 +95,8 @@ class sync_wait_task<T, nothrow>::type final
 
   void start(sync_manual_reset_event& event) noexcept;
 
-  auto operator co_await() const&;
-  auto operator co_await() const&&;
+  auto result() const&;
+  auto result() const&&;
 };
 
 }  // namespace _sync_wait_task
@@ -106,12 +107,21 @@ using sync_wait_task = _sync_wait_task::sync_wait_task<T, false>::type;
 template <typename T = void>
 using nothrow_sync_wait_task = _sync_wait_task::sync_wait_task<T, true>::type;
 
-template <typename Awaitable, typename T = awaiter_result_t<Awaitable>>
-sync_wait_task<T> make_sync_wait_task(Awaitable&& awaitable) {
+template <typename Awaitable, typename T = awaiter_result_t<Awaitable&>>
+sync_wait_task<T> make_sync_wait_task(Awaitable& awaitable) {
   if constexpr (std::is_same_v<void, T>) {
-    co_await std::forward<Awaitable>(awaitable);
+    co_await awaitable;
   } else {
-    co_yield co_await std::forward<Awaitable>(awaitable);
+    co_yield co_await awaitable;
+  }
+}
+
+template <typename Awaitable, typename T = awaiter_result_t<Awaitable&&>>
+sync_wait_task<T> make_sync_wait_task(Awaitable awaitable) {
+  if constexpr (std::is_same_v<void, T>) {
+    co_await std::move(awaitable);
+  } else {
+    co_yield co_await std::move(awaitable);
   }
 }
 
