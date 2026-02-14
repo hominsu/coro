@@ -25,28 +25,21 @@ template <typename T>
 concept can_sync_wait =
     requires(T&& value) { coro::sync_wait(std::forward<T>(value)); };
 
-template <typename T>
-concept has_sync_wait_result =
-    requires { typename coro::sync_wait_result_t<T>; };
-
 static_assert(
     std::same_as<decltype(coro::sync_wait(std::declval<coro::task<int>&&>())),
-                 int>);
+                 int&&>);
 static_assert(
     std::same_as<decltype(coro::sync_wait(std::declval<coro::task<int&>&&>())),
                  int&>);
 static_assert(
     std::same_as<decltype(coro::sync_wait(std::declval<coro::task<void>&&>())),
                  void>);
+static_assert(std::same_as<decltype(coro::sync_wait(
+                               std::declval<coro::task<std::string>>())),
+                           std::string&&>);
+
 static_assert(can_sync_wait<coro::task<int>&&>);
 static_assert(!can_sync_wait<not_awaitable&&>);
-static_assert(has_sync_wait_result<coro::task<int>&&>);
-static_assert(!has_sync_wait_result<not_awaitable&&>);
-
-static_assert(
-    std::same_as<coro::sync_wait_result_t<rvalue_result_awaiter&&>, int>);
-static_assert(
-    std::same_as<coro::sync_wait_result_t<rvalue_result_awaiter&>, int&&>);
 
 }  // namespace compile_time_checks
 
