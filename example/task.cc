@@ -1,15 +1,14 @@
 #include <cstdio>
 #include <stdexcept>
 
-#include "coro/core/sync_manual_reset_event.h"
 #include "coro/coro.h"
 
-coro::task<int> bar(int i) {
+coro::nothrow_task<int> bar(int i) {
   std::printf("%d\n", i);
   co_return i;
 }
 
-coro::task<int> foo(const int count) {
+coro::nothrow_task<int> foo(const int count) {
   int sum = 0;
   for (int i = 0; i < count; ++i) {
     sum += co_await bar(i);
@@ -36,32 +35,12 @@ coro::task<void> reuse_exception_task() {
 
 int main() {
   {
-    auto t = coro::make_sync_wait_task([]() -> coro::task<int> {
-      co_return co_await foo(100);
-    }());
-
-    coro::sync_manual_reset_event event;
-    t.start(event);
-    event.wait();
-    std::printf("%d\n", t.result());
+    const auto i = coro::sync_wait(foo(10));
+    std::printf("%d\n", i);
   }
 
   {
-    auto t = foo(100);
-    try {
-      t.get_handle().resume();
-      std::printf("%d\n", t.get_handle().promise().result());
-    } catch (const std::exception &e) {
-      std::printf("%s\n", e.what());
-    }
-  }
-
-  {
-    auto t = reuse_exception_task();
-    const auto h = t.get_handle();
-    while (!h.done()) {
-      h.resume();
-    }
+    coro::sync_wait(reuse_exception_task());
   }
 
   return 0;
