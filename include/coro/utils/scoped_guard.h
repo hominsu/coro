@@ -5,6 +5,8 @@
 #include <type_traits>
 #include <utility>
 
+#include "coro/defs.h"
+
 namespace coro::utils {
 
 template <typename Func>
@@ -13,7 +15,7 @@ struct [[nodiscard]] scope_guard {
   static_assert(std::is_nothrow_move_constructible_v<Func>);
   static_assert(std::is_nothrow_invocable_v<Func>);
 
-  [[no_unique_address]] Func func_;
+  CORO_NO_UNIQUE_ADDRESS Func func_;
   bool released_{false};
 
  public:

@@ -9,6 +9,18 @@
 static constexpr std::size_t kCachelineSize =
     std::hardware_destructive_interference_size;
 
+#if defined(__has_cpp_attribute)
+#if __has_cpp_attribute(no_unique_address)
+#define CORO_NO_UNIQUE_ADDRESS [[no_unique_address]]
+#elif __has_cpp_attribute(msvc::no_unique_address)
+#define CORO_NO_UNIQUE_ADDRESS [[msvc::no_unique_address]]
+#else
+#define CORO_NO_UNIQUE_ADDRESS
+#endif
+#else
+#define CORO_NO_UNIQUE_ADDRESS
+#endif
+
 #if defined(__clang__) && defined(__GNUC__)
 #define CORO_COMPILER_CLANG
 #elif defined(__GNUC__) || defined(__MINGW32__)
