@@ -5,7 +5,6 @@ if (${PROJECT_NAME_UPPER}_BUILD_TESTS)
         add_executable(${_test_name} ${_test_file})
         target_link_libraries(${_test_name} PRIVATE
                 ${PROJECT_NAME}
-                gtest
                 gtest_main
                 ${CMAKE_THREAD_LIBS_INIT}
         )
