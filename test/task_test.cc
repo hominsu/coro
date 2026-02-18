@@ -1,0 +1,201 @@
+#include <gtest/gtest.h>
+
+#include <type_traits>
+
+#include "coro/coro.h"
+
+namespace {
+
+struct counted {
+  inline static int default_construction_count = 0;
+  inline static int copy_construction_count = 0;
+  inline static int move_construction_count = 0;
+  inline static int destruction_count = 0;
+
+  int id = -1;
+
+  static void reset_counts() {
+    default_construction_count = 0;
+    copy_construction_count = 0;
+    move_construction_count = 0;
+    destruction_count = 0;
+  }
+
+  static int construction_count() {
+    return default_construction_count + copy_construction_count +
+           move_construction_count;
+  }
+
+  static int active_count() { return construction_count() - destruction_count; }
+
+  counted() : id(default_construction_count++) {}
+  counted(const counted& other) : id(other.id) { ++copy_construction_count; }
+  counted(counted&& other) noexcept : id(other.id) {
+    ++move_construction_count;
+    other.id = -1;
+  }
+  ~counted() { ++destruction_count; }
+};
+
+struct TaskFlavor {
+  template <typename T = void>
+  using task_t = coro::task<T>;
+};
+
+struct NothrowTaskFlavor {
+  template <typename T = void>
+  using task_t = coro::nothrow_task<T>;
+};
+
+template <typename Flavor>
+class TaskContractTest : public testing::Test {};
+
+using TaskFlavors = testing::Types<TaskFlavor, NothrowTaskFlavor>;
+TYPED_TEST_SUITE(TaskContractTest, TaskFlavors);
+
+TYPED_TEST(TaskContractTest, DoesNotStartUntilAwaited) {
+  using void_task = TypeParam::template task_t<>;
+
+  bool started = false;
+  auto func = [&]() -> void_task {
+    started = true;
+    co_return;
+  };
+
+  coro::sync_wait([&]() -> void_task {
+    auto t = func();
+    EXPECT_FALSE(started);
+
+    co_await t;
+
+    EXPECT_TRUE(started);
+  }());
+}
+
+TYPED_TEST(TaskContractTest,
+           AwaitingDefaultConstructedTaskThrowsBrokenPromise) {
+  using void_task = TypeParam::template task_t<>;
+
+  coro::sync_wait([&]() -> void_task {
+    void_task t;
+    EXPECT_THROW(co_await t, coro::_task::broken_promise);
+  }());
+}
+
+TYPED_TEST(TaskContractTest, DestroyingUnawaitedTaskDestroysCapturedArguments) {
+  using counted_task = TypeParam::template task_t<counted>;
+
+  counted::reset_counts();
+
+  auto f = [](counted c) -> counted_task { co_return c; };
+
+  EXPECT_EQ(counted::active_count(), 0);
+
+  {
+    const auto t = f(counted{});
+    EXPECT_EQ(counted::active_count(), 1);
+    (void)t;
+  }
+
+  EXPECT_EQ(counted::active_count(), 0);
+}
+
+TYPED_TEST(TaskContractTest, TaskDestructorDestroysResult) {
+  using counted_task = TypeParam::template task_t<counted>;
+
+  counted::reset_counts();
+
+  auto f = []() -> counted_task { co_return counted{}; };
+
+  {
+    auto t = f();
+    EXPECT_EQ(counted::active_count(), 0);
+
+    auto& result = coro::sync_wait(t);
+    EXPECT_EQ(counted::active_count(), 1);
+    EXPECT_EQ(result.id, 0);
+  }
+
+  EXPECT_EQ(counted::active_count(), 0);
+}
+
+TYPED_TEST(TaskContractTest,
+           TaskOfReferenceTypeAwaitingRvalueReturnsReference) {
+  using void_task = TypeParam::template task_t<>;
+  using ref_task = TypeParam::template task_t<int&>;
+
+  int value = 3;
+  auto f = [&]() -> ref_task { co_return value; };
+
+  coro::sync_wait([&]() -> void_task {
+    decltype(auto) result = co_await f();
+    static_assert(std::is_same_v<decltype(result), int&>,
+                  "co_await r-value task<int&> should yield int&");
+    EXPECT_EQ(&result, &value);
+  }());
+}
+
+TYPED_TEST(TaskContractTest,
+           TaskOfReferenceTypeAwaitingLvalueReturnsReference) {
+  using void_task = TypeParam::template task_t<>;
+  using ref_task = TypeParam::template task_t<int&>;
+
+  int value = 3;
+  auto f = [&]() -> ref_task { co_return value; };
+
+  coro::sync_wait([&]() -> void_task {
+    auto t = f();
+    decltype(auto) result = co_await t;
+    static_assert(std::is_same_v<decltype(result), int&>,
+                  "co_await l-value task<int&> should yield int&");
+    EXPECT_EQ(&result, &value);
+  }());
+}
+
+TYPED_TEST(TaskContractTest, PassingParameterByValueCopiesIntoCoroutineFrame) {
+  using void_task = TypeParam::template task_t<>;
+
+  counted::reset_counts();
+
+  auto f = [](counted arg) -> void_task {
+    (void)arg;
+    co_return;
+  };
+
+  counted c;
+
+  EXPECT_EQ(counted::active_count(), 1);
+  EXPECT_EQ(counted::default_construction_count, 1);
+  EXPECT_EQ(counted::copy_construction_count, 0);
+  EXPECT_EQ(counted::move_construction_count, 0);
+  EXPECT_EQ(counted::destruction_count, 0);
+
+  {
+    auto t = f(c);
+    EXPECT_EQ(counted::copy_construction_count, 1);
+    EXPECT_EQ(counted::active_count(), 2);
+    (void)t;
+  }
+
+  EXPECT_EQ(counted::active_count(), 1);
+}
+
+TYPED_TEST(TaskContractTest, ManySynchronousCompletionsDoNotOverflowStack) {
+  using void_task = TypeParam::template task_t<>;
+  using int_task = TypeParam::template task_t<int>;
+
+  auto completes_synchronously = []() -> int_task { co_return 1; };
+
+  auto run = [&]() -> void_task {
+    int sum = 0;
+    for (int i = 0; i < 1'000'000; ++i) {
+      sum += co_await completes_synchronously();
+    }
+
+    EXPECT_EQ(sum, 1'000'000);
+  };
+
+  coro::sync_wait(run());
+}
+
+}  // namespace

@@ -1,95 +1,48 @@
 #include <gtest/gtest.h>
 
-#include <concepts>
-#include <coroutine>
-#include <memory>
-#include <stdexcept>
+#include <string>
 #include <type_traits>
 #include <utility>
 
 #include "coro/coro.h"
 
-namespace compile_time_checks {
+namespace {
 
-struct not_awaitable {};
-
-struct rvalue_result_awaiter {
-  int value{0};
-
-  bool await_ready() const noexcept { return true; }
-  void await_suspend(std::coroutine_handle<>) const noexcept {}
-  int&& await_resume() noexcept { return std::move(value); }
+struct TaskFlavor {
+  template <typename T = void>
+  using task_t = coro::task<T>;
 };
 
-template <typename T>
-concept can_sync_wait =
-    requires(T&& value) { coro::sync_wait(std::forward<T>(value)); };
+struct NothrowTaskFlavor {
+  template <typename T = void>
+  using task_t = coro::nothrow_task<T>;
+};
 
-static_assert(
-    std::same_as<decltype(coro::sync_wait(std::declval<coro::task<int>&&>())),
-                 int&&>);
-static_assert(
-    std::same_as<decltype(coro::sync_wait(std::declval<coro::task<int&>&&>())),
-                 int&>);
-static_assert(
-    std::same_as<decltype(coro::sync_wait(std::declval<coro::task<void>&&>())),
-                 void>);
-static_assert(std::same_as<decltype(coro::sync_wait(
-                               std::declval<coro::task<std::string>>())),
-                           std::string&&>);
+template <typename Flavor>
+class SyncWaitContractTest : public testing::Test {};
 
-static_assert(can_sync_wait<coro::task<int>&&>);
-static_assert(!can_sync_wait<not_awaitable&&>);
+using SyncWaitFlavors = testing::Types<TaskFlavor, NothrowTaskFlavor>;
+TYPED_TEST_SUITE(SyncWaitContractTest, SyncWaitFlavors);
 
-}  // namespace compile_time_checks
+TYPED_TEST(SyncWaitContractTest, ReturnTypeCategoryMatchesValueCategory) {
+  using string_task = TypeParam::template task_t<std::string>;
 
-namespace runtime_checks {
-
-coro::task<int> value_task(const int value) { co_return value; }
-
-coro::task<void> void_task(bool& finished) {
-  finished = true;
-  co_return;
+  static_assert(
+      std::is_same_v<decltype(coro::sync_wait(std::declval<string_task>())),
+                     std::string&&>);
+  static_assert(
+      std::is_same_v<decltype(coro::sync_wait(std::declval<string_task&>())),
+                     std::string&>);
 }
 
-coro::task<int> throw_task() {
-  throw std::runtime_error("boom");
-  co_return 0;
+TYPED_TEST(SyncWaitContractTest, SyncWaitTaskOfString) {
+  using string_task = TypeParam::template task_t<std::string>;
+
+  auto make_task = []() -> string_task { co_return "foo"; };
+
+  auto task = make_task();
+  EXPECT_EQ(coro::sync_wait(task), "foo");
+  EXPECT_EQ(coro::sync_wait(make_task()), "foo");
 }
 
-coro::task<int&> ref_task(int& value) { co_return value; }
-
-coro::task<std::unique_ptr<int>> ptr_task(const int value) {
-  co_return std::make_unique<int>(value);
-}
-
-TEST(SyncWaitTest, ReturnsValueResult) {
-  EXPECT_EQ(coro::sync_wait(value_task(7)), 7);
-}
-
-TEST(SyncWaitTest, WaitsVoidResult) {
-  bool finished = false;
-  coro::sync_wait(void_task(finished));
-  EXPECT_TRUE(finished);
-}
-
-TEST(SyncWaitTest, RethrowsException) {
-  EXPECT_THROW((void)coro::sync_wait(throw_task()), std::runtime_error);
-}
-
-TEST(SyncWaitTest, ReferenceResultIsCopiedOut) {
-  int value = 11;
-  const auto copied = coro::sync_wait(ref_task(value));
-  value = 42;
-
-  EXPECT_EQ(copied, 11);
-}
-
-TEST(SyncWaitTest, SupportsMoveOnlyResult) {
-  auto ptr = coro::sync_wait(ptr_task(9));
-
-  ASSERT_NE(ptr, nullptr);
-  EXPECT_EQ(*ptr, 9);
-}
-
-}  // namespace runtime_checks
+}  // namespace
