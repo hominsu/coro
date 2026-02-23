@@ -19,14 +19,14 @@ struct [[nodiscard]] scope_guard {
   bool released_{false};
 
  public:
-  explicit scope_guard(Func&& func) noexcept : func_(std::move(func)) {}
+  explicit scope_guard(Func&& func) noexcept : func_(std::forward<Func>(func)) {}
   ~scope_guard() { reset(); }
 
   void release() noexcept { released_ = true; }
 
   void reset() noexcept {
     if (!std::exchange(released_, true)) {
-      std::move(func_)();
+      std::forward<Func>(func_)();
     }
   }
 };

@@ -20,6 +20,11 @@ template <typename T>
   requires is_awaitable<T>
 using awaiter_result_t = decltype(std::declval<awaiter_t<T>>().await_resume());
 
+template <typename T>
+using remove_rvalue_reference_t =
+    std::conditional_t<std::is_rvalue_reference_v<T>,
+                       std::remove_reference_t<T>, T>;
+
 }  // namespace coro
 
 #endif  // CORO_TYPE_TRAITS_H
