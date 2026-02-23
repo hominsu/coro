@@ -1,7 +1,10 @@
 #include <gtest/gtest.h>
 
+#include <string>
 #include <type_traits>
+#include <utility>
 
+#include "coro/core/transform.h"
 #include "coro/coro.h"
 
 namespace {
@@ -40,11 +43,23 @@ struct counted {
 struct TaskFlavor {
   template <typename T = void>
   using task_t = coro::task<T>;
+
+  template <typename Awaitable>
+    requires coro::is_awaitable<Awaitable&&>
+  static auto make(Awaitable&& awaitable) {
+    return coro::make_task(std::forward<Awaitable>(awaitable));
+  }
 };
 
 struct NothrowTaskFlavor {
   template <typename T = void>
   using task_t = coro::nothrow_task<T>;
+
+  template <typename Awaitable>
+    requires coro::is_awaitable<Awaitable&&>
+  static auto make(Awaitable&& awaitable) {
+    return coro::make_nothrow_task(std::forward<Awaitable>(awaitable));
+  }
 };
 
 template <typename Flavor>
@@ -178,6 +193,89 @@ TYPED_TEST(TaskContractTest, PassingParameterByValueCopiesIntoCoroutineFrame) {
   }
 
   EXPECT_EQ(counted::active_count(), 1);
+}
+
+TYPED_TEST(TaskContractTest, TaskOfIntSupportsTransformPipeOperator) {
+  using namespace std::string_literals;
+  using int_task = TypeParam::template task_t<int>;
+  using string_task = TypeParam::template task_t<std::string>;
+
+  auto one = []() -> int_task { co_return 1; };
+
+  // r-value transform / r-value lambda
+  {
+    auto t = one() | coro::transform([delta = 1](auto i) { return i + delta; });
+    EXPECT_EQ(coro::sync_wait(t), 2);
+  }
+
+  // r-value transform / l-value lambda
+  {
+    auto t = [&] {
+      auto f = [prefix = "pfx"s](const int x) {
+        return prefix + std::to_string(x);
+      };
+
+      // Resulting awaitable should keep its own callable copy.
+      return one() | coro::transform(f);
+    }();
+
+    EXPECT_EQ(coro::sync_wait(t), "pfx1");
+  }
+
+  const auto long_prefix =
+      "a really really long prefix that prevents small string optimisation"s;
+
+  // l-value transform / r-value lambda
+  {
+    auto t = [&] {
+      auto add_prefix = coro::transform([prefix = long_prefix](const int x) {
+        return prefix + std::to_string(x);
+      });
+
+      // Resulting awaitable should keep its own callable copy.
+      return one() | add_prefix;
+    }();
+
+    EXPECT_EQ(coro::sync_wait(t), long_prefix + "1");
+  }
+
+  // l-value transform / l-value lambda
+  {
+    string_task t;
+
+    {
+      auto lambda = [prefix = long_prefix](const int x) {
+        return prefix + std::to_string(x);
+      };
+      auto add_prefix = coro::transform(lambda);
+      t = TypeParam::make(one() | add_prefix);
+    }
+
+    EXPECT_EQ(coro::sync_wait(t), long_prefix + "1");
+  }
+}
+
+TYPED_TEST(TaskContractTest, ChainedTransformPipeOperations) {
+  using string_task = TypeParam::template task_t<std::string>;
+  using namespace std::string_literals;
+
+  auto prepend = [](std::string s) {
+    return coro::transform(
+        [s = std::move(s)](const std::string& value) { return s + value; });
+  };
+
+  auto append = [](std::string s) {
+    return coro::transform(
+        [s = std::move(s)](const std::string& value) { return value + s; });
+  };
+
+  auto async_string = [](std::string s) -> string_task {
+    co_return std::move(s);
+  };
+
+  auto t = async_string("base"s) | prepend("pre_"s) | append("_post"s);
+
+  EXPECT_EQ(coro::sync_wait(t), "pre_base_post");
 }
 
 TYPED_TEST(TaskContractTest, ManySynchronousCompletionsDoNotOverflowStack) {

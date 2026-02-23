@@ -1,0 +1,120 @@
+#ifndef CORO_CORE_TRANSFORM_H
+#define CORO_CORE_TRANSFORM_H
+
+#include <coroutine>
+#include <utility>
+
+#include "coro/defs.h"
+#include "coro/type_traits.h"
+#include "coro/utils/get_awaiter.h"
+
+namespace coro {
+
+namespace _transform {
+
+template <typename Func, typename Awaitable>
+class transform_awaiter {
+  using underlying_awaiter_t = awaiter_t<Awaitable>;
+  using underlying_await_result_t = awaiter_result_t<underlying_awaiter_t>;
+
+ public:
+  transform_awaiter(Func&& func, Awaitable&& awaitable) noexcept(
+      std::is_nothrow_move_constructible_v<underlying_awaiter_t> &&
+      noexcept(utils::get_awaiter(std::forward<Awaitable>(awaitable))))
+      : func_(std::forward<Func>(func)),
+        awaiter_(utils::get_awaiter(std::forward<Awaitable>(awaitable))) {}
+
+  decltype(auto) await_ready() noexcept(
+      noexcept(static_cast<underlying_awaiter_t&&>(awaiter_).await_ready()));
+
+  template <typename Promise>
+  decltype(auto) await_suspend(std::coroutine_handle<Promise> coro) noexcept(
+      noexcept(static_cast<underlying_awaiter_t&&>(awaiter_).await_suspend(
+          std::move(coro))));
+
+  decltype(auto) await_resume() noexcept(
+      std::is_nothrow_invocable_v<Func> &&
+      noexcept(std::forward<underlying_awaiter_t>(awaiter_).await_resume()))
+    requires std::is_void_v<underlying_await_result_t>;
+
+  decltype(auto) await_resume() noexcept(
+      std::is_nothrow_invocable_v<Func, underlying_await_result_t> &&
+      noexcept(std::forward<underlying_awaiter_t>(awaiter_).await_resume()))
+    requires(!std::is_void_v<underlying_await_result_t>);
+
+ private:
+  Func&& func_;
+  underlying_awaiter_t awaiter_;
+};
+
+template <typename Func, typename Awaitable>
+class transform_awaitable {
+  static_assert(!std::is_lvalue_reference_v<Func>);
+  static_assert(!std::is_lvalue_reference_v<Awaitable>);
+
+ public:
+  template <typename F, typename A>
+    requires(std::is_constructible_v<Func, F> &&
+             std::is_constructible_v<Awaitable, A>)
+  explicit transform_awaitable(F&& f, A&& a) noexcept(
+      std::is_nothrow_constructible_v<Func, F> &&
+      std::is_nothrow_constructible_v<Awaitable, A>)
+      : func_(std::forward<F>(f)), awaitable_(std::forward<A>(a)) {}
+
+  auto operator co_await() const&;
+  auto operator co_await() &;
+  auto operator co_await() &&;
+
+ private:
+  CORO_NO_UNIQUE_ADDRESS Func func_;
+  Awaitable awaitable_;
+};
+
+template <typename Func>
+struct transform_adopt {
+  CORO_NO_UNIQUE_ADDRESS Func func;
+
+  explicit transform_adopt(Func&& func) noexcept(
+      std::is_nothrow_move_constructible_v<Func>)
+      : func(std::forward<Func>(func)) {}
+};
+
+}  // namespace _transform
+
+template <typename Func, typename Awaitable>
+  requires is_awaitable<Awaitable>
+CORO_NOINLINE auto transform(Func&& func, Awaitable&& awaitable) {
+  return _transform::transform_awaitable<
+      std::remove_cv_t<std::remove_reference_t<Func>>,
+      std::remove_cv_t<std::remove_reference_t<Awaitable>>>(
+      std::forward<Func>(func), std::forward<Awaitable>(awaitable));
+}
+
+template <typename Func>
+CORO_NOINLINE auto transform(Func&& func) {
+  return _transform::transform_adopt<Func>{std::forward<Func>(func)};
+}
+
+template <typename T, typename Func>
+CORO_NOINLINE decltype(auto) operator|(
+    T&& value, _transform::transform_adopt<Func>&& adopt) {
+  return transform(std::forward<Func>(adopt.func), std::forward<T>(value));
+}
+
+template <typename T, typename Func>
+CORO_NOINLINE decltype(auto) operator|(
+    T&& value, const _transform::transform_adopt<Func>& adopt) {
+  return transform(adopt.func, std::forward<T>(value));
+}
+
+template <typename T, typename Func>
+CORO_NOINLINE decltype(auto) operator|(
+    T&& value, _transform::transform_adopt<Func>& adopt) {
+  return transform(adopt.func, std::forward<T>(value));
+}
+
+}  // namespace coro
+
+#include "coro/detail/core/transform.inl"
+
+#endif  // CORO_CORE_TRANSFORM_H
