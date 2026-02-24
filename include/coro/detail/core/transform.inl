@@ -2,6 +2,7 @@
 #define CORO_CORE_TRANSFORM_INL
 
 #include <coroutine>
+#include <functional>
 #include <utility>
 
 #include "coro/defs.h"
