@@ -70,7 +70,7 @@ class promise final : public promise_base<T, promise<T, nothrow>>,
   template <typename Value = T>
     requires std::convertible_to<Value, T> && std::constructible_from<T, Value>
   final_awaiter<T> yield_value(Value&& value) noexcept(
-      std::is_nothrow_constructible_v<T, Value>);
+      nothrow || std::is_nothrow_constructible_v<T, Value>);
 };
 
 template <bool nothrow>

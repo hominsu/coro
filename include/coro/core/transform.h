@@ -29,8 +29,7 @@ class transform_awaiter {
 
   template <typename Promise>
   decltype(auto) await_suspend(std::coroutine_handle<Promise> coro) noexcept(
-      noexcept(static_cast<underlying_awaiter_t&&>(awaiter_).await_suspend(
-          std::move(coro))));
+      noexcept(static_cast<underlying_awaiter_t&&>(awaiter_).await_suspend(coro)));
 
   decltype(auto) await_resume() noexcept(
       std::is_nothrow_invocable_v<Func> &&

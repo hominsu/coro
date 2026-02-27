@@ -1,0 +1,253 @@
+#ifndef CORO_CORE_WHEN_ALL_H
+#define CORO_CORE_WHEN_ALL_H
+
+#include <coroutine>
+#include <tuple>
+#include <type_traits>
+#include <utility>
+
+#include "coro/type_traits.h"
+#include "coro/utils/coro_holder.h"
+#include "coro/utils/coro_result.h"
+#include "coro/utils/latch.h"
+#include "transform.h"
+
+namespace coro {
+
+namespace _when_all {
+
+template <typename T>
+struct when_all_ready_awaitable final {
+  class [[nodiscard]] type;
+};
+
+template <typename T>
+struct awaiter_base {
+  when_all_ready_awaitable<T>::type& awaitable;
+
+  explicit awaiter_base(when_all_ready_awaitable<T>::type& awaitable) noexcept
+      : awaitable(awaitable) {}
+
+  bool await_ready() const noexcept { return awaitable.is_ready(); }
+
+  bool await_suspend(const std::coroutine_handle<> h) noexcept {
+    return awaitable.try_await(h);
+  }
+};
+
+template <>
+class when_all_ready_awaitable<std::tuple<>>::type {
+  constexpr type() noexcept = default;
+  explicit constexpr type(const std::tuple<>&) noexcept {}
+
+  constexpr bool await_ready() const noexcept { return true; }
+  constexpr void await_suspend(std::coroutine_handle<>) const noexcept {}
+  constexpr std::tuple<> await_resume() const noexcept { return {}; }
+};
+
+template <typename... Tasks>
+struct when_all_ready_awaitable<std::tuple<Tasks...>> final {
+  class [[nodiscard]] type {
+    using value_type = std::tuple<Tasks...>;
+    friend struct awaiter_base<value_type>;
+
+   public:
+    explicit type(Tasks&&... tasks) noexcept(
+        std::conjunction_v<std::is_nothrow_move_constructible<Tasks>...>)
+        : latch_(sizeof...(Tasks)), tasks_(std::forward<Tasks>(tasks)...) {}
+
+    explicit type(value_type&& tasks) noexcept(
+        std::conjunction_v<std::is_nothrow_move_constructible<Tasks>...>)
+        : latch_(sizeof...(Tasks)), tasks_(std::forward<value_type>(tasks)) {}
+
+    type(type&& rhs) noexcept
+        : latch_(sizeof...(Tasks)),
+          tasks_(std::forward<value_type>(rhs.tasks_)) {}
+
+   auto operator co_await() & noexcept;
+   auto operator co_await() && noexcept;
+
+   private:
+    bool is_ready() const noexcept { return latch_.is_ready(); }
+
+    bool try_await(std::coroutine_handle<> awaiting_coroutine) noexcept;
+
+    template <std::size_t... Indexes>
+    void start_all_tasks(std::index_sequence<Indexes...>) noexcept;
+
+   private:
+    utils::latch latch_;
+    value_type tasks_;
+  };
+};
+
+template <typename Container>
+class when_all_ready_awaitable<Container>::type {
+  using value_type = Container;
+  friend struct awaiter_base<value_type>;
+
+ public:
+  explicit type(value_type&& tasks) noexcept
+      : latch_(tasks.size()), tasks_(std::forward<value_type>(tasks)) {}
+
+  type(type&& rhs) noexcept(std::is_nothrow_move_constructible_v<value_type>)
+      : latch_(rhs.tasks_.size()), tasks_(std::move(rhs.tasks_)) {}
+
+  type(const type&) = delete;
+  type& operator=(const type&) = delete;
+
+  auto operator co_await() & noexcept;
+  auto operator co_await() && noexcept;
+
+ private:
+  bool is_ready() const noexcept { return latch_.is_ready(); }
+
+  bool try_await(std::coroutine_handle<> awaiting_coroutine) noexcept;
+
+ private:
+  utils::latch latch_;
+  value_type tasks_;
+};
+
+template <typename T, typename Derived>
+class promise_base;
+
+template <typename T>
+struct final_awaiter {
+  constexpr bool await_ready() const noexcept { return false; }
+  constexpr void await_resume() const noexcept {}
+
+  template <typename Promise>
+    requires std::derived_from<Promise, promise_base<T, Promise>>
+  void await_suspend(std::coroutine_handle<Promise> coro) const noexcept;
+};
+
+template <typename T, bool nothrow>
+struct return_void {
+  struct type : utils::result<T, nothrow>::type {
+    void return_void() noexcept { CORO_ASSERT(false); }
+  };
+};
+
+template <bool nothrow>
+struct return_void<void, nothrow> {
+  struct type : utils::result<void, nothrow>::type {
+    void return_void() noexcept { this->set_value(); }
+  };
+};
+
+template <typename T, typename Derived>
+class promise_base {
+  friend struct final_awaiter<T>;
+
+ public:
+  promise_base() noexcept {
+    static_assert(std::derived_from<Derived, promise_base>,
+                  "Derived must inherit from promise_base.");
+  }
+
+  constexpr std::suspend_always initial_suspend() const noexcept { return {}; }
+  constexpr final_awaiter<T> final_suspend() const noexcept { return {}; }
+
+  void start(utils::latch& latch);
+
+  std::coroutine_handle<Derived> get_return_object() noexcept;
+
+ private:
+  utils::latch* latch_{nullptr};
+};
+
+template <typename T, bool nothrow>
+class promise final : public promise_base<T, promise<T, nothrow>>,
+                      public return_void<T, nothrow>::type {
+ public:
+  template <typename Value = T>
+    requires std::convertible_to<Value, T> && std::constructible_from<T, Value>
+  final_awaiter<T> yield_value(Value&& value) noexcept(
+      nothrow || std::is_nothrow_constructible_v<T, Value>);
+};
+
+template <bool nothrow>
+class promise<void, nothrow> final
+    : public promise_base<void, promise<void, nothrow>>,
+      public return_void<void, nothrow>::type {};
+
+template <typename T, bool nothrow>
+struct when_all_task final {
+  class [[nodiscard]] type;
+};
+
+template <typename T, bool nothrow>
+class when_all_task<T, nothrow>::type final
+    : public utils::coro_holder<promise<T, nothrow>> {
+  template <typename>
+  friend struct when_all_ready_awaitable;
+
+ public:
+  using value_type = T;
+  using promise_type = promise<value_type, nothrow>;
+
+  type() noexcept = default;
+  type(std::coroutine_handle<promise_type> h) noexcept
+      : utils::coro_holder<promise_type>(h) {}
+
+  decltype(auto) result() const&;
+  decltype(auto) result() const&&;
+
+  decltype(auto) non_void_result() const&;
+  decltype(auto) non_void_result() const&&;
+
+ private:
+  void start(utils::latch& latch) noexcept;
+};
+
+}  // namespace _when_all
+
+template <typename T = void>
+using when_all_task = _when_all::when_all_task<T, false>::type;
+
+template <typename T = void>
+using nothrow_when_all_task = _when_all::when_all_task<T, true>::type;
+
+template <typename T>
+using when_all_ready_awaitable = _when_all::when_all_ready_awaitable<T>::type;
+
+template <typename Awaitable, typename T = awaiter_result_t<Awaitable>>
+  requires is_awaitable<Awaitable>
+when_all_task<T> make_when_all_task(Awaitable awaitable) {
+  if constexpr (std::is_same_v<void, T>) {
+    co_await std::forward<Awaitable>(awaitable);
+  } else {
+    co_yield co_await std::forward<Awaitable>(awaitable);
+  }
+}
+
+template <typename... Awaitables>
+  requires(is_awaitable<Awaitables &&> && ...)
+auto when_all_ready(Awaitables&&... awaitables) {
+  return when_all_ready_awaitable<
+      std::tuple<when_all_task<awaiter_result_t<Awaitables>>...>>(
+      std::make_tuple(
+          make_when_all_task(std::forward<Awaitables>(awaitables))...));
+}
+
+template <typename... Awaitables>
+  requires(is_awaitable<Awaitables &&> && ...)
+auto when_all(Awaitables&&... awaitables) {
+  return transform(
+      [](auto&& task_tuple) {
+        return std::apply(
+            [](auto&&... tasks) {
+              return std::make_tuple(
+                  static_cast<decltype(tasks)>(tasks).non_void_result()...);
+            },
+            static_cast<decltype(task_tuple)>(task_tuple));
+      },
+      when_all_ready(std::forward<Awaitables>(awaitables)...));
+}
+
+}  // namespace coro
+
+#include "coro/detail/core/when_all.inl"
+
+#endif  // CORO_CORE_WHEN_ALL_H

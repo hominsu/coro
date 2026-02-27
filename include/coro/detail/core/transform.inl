@@ -21,9 +21,8 @@ template <typename Promise>
 CORO_INLINE decltype(auto) transform_awaiter<Func, Awaitable>::await_suspend(
     std::coroutine_handle<Promise>
         coro) noexcept(noexcept(static_cast<underlying_awaiter_t&&>(awaiter_)
-                                    .await_suspend(std::move(coro)))) {
-  return static_cast<underlying_awaiter_t&&>(awaiter_).await_suspend(
-      std::move(coro));
+                                    .await_suspend(coro))) {
+  return static_cast<underlying_awaiter_t&&>(awaiter_).await_suspend(coro);
 }
 
 template <typename Func, typename Awaitable>
