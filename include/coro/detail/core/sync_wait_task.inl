@@ -36,7 +36,8 @@ template <typename T, bool nothrow>
 template <typename Value>
   requires std::convertible_to<Value, T> && std::constructible_from<T, Value>
 CORO_FUNC final_awaiter<T> promise<T, nothrow>::yield_value(
-    Value&& value) noexcept(std::is_nothrow_constructible_v<T, Value>) {
+    Value&& value) noexcept(nothrow ||
+                            std::is_nothrow_constructible_v<T, Value>) {
   this->set_value(std::forward<Value>(value));
   return this->final_suspend();
 }
