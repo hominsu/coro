@@ -1,5 +1,5 @@
-#ifndef CORO_UTILS_BOX_H
-#define CORO_UTILS_BOX_H
+#ifndef CORO_UTILS_SLOT_H
+#define CORO_UTILS_SLOT_H
 
 #include <memory>
 #include <type_traits>
@@ -10,12 +10,12 @@
 namespace coro::utils {
 
 template <typename T>
-class box {
+class slot {
   static_assert(std::is_nothrow_destructible_v<T>);
 
  public:
-  box() noexcept {}
-  ~box() {}
+  slot() noexcept {}
+  ~slot() {}
 
   template <typename... Args>
   [[maybe_unused]] T& construct(Args&&... args) noexcept(
@@ -39,10 +39,10 @@ class box {
 };
 
 template <typename T>
-class box<T&> {
+class slot<T&> {
  public:
-  box() noexcept : value_(nullptr) {}
-  ~box() {}
+  slot() noexcept : value_(nullptr) {}
+  ~slot() {}
 
   [[maybe_unused]] T& construct(T& value) noexcept;
 
@@ -59,10 +59,10 @@ class box<T&> {
 };
 
 template <typename T>
-class box<T&&> {
+class slot<T&&> {
  public:
-  box() noexcept : value_(nullptr) {}
-  ~box() {}
+  slot() noexcept : value_(nullptr) {}
+  ~slot() {}
 
   [[maybe_unused]] T&& construct(T&& value) noexcept;
 
@@ -79,10 +79,10 @@ class box<T&&> {
 };
 
 template <>
-class box<void> {
+class slot<void> {
  public:
-  box() noexcept = default;
-  ~box() = default;
+  slot() noexcept = default;
+  ~slot() = default;
 
   void construct() noexcept {}
 
@@ -95,11 +95,11 @@ class box<void> {
 };
 
 template <>
-class box<const void> : public box<void> {};
+class slot<const void> : public slot<void> {};
 
 template <typename T>
 template <typename... Args>
-CORO_INLINE T& box<T>::construct(Args&&... args) noexcept(
+CORO_INLINE T& slot<T>::construct(Args&&... args) noexcept(
     std::is_nothrow_constructible_v<T, Args...>) {
   return *::new (static_cast<void*>(std::addressof(value_)))
       T(std::forward<Args>(args)...);
@@ -107,7 +107,7 @@ CORO_INLINE T& box<T>::construct(Args&&... args) noexcept(
 
 template <typename T>
 template <typename Func>
-CORO_INLINE T& box<T>::construct_with(Func&& func) noexcept(
+CORO_INLINE T& slot<T>::construct_with(Func&& func) noexcept(
     std::is_nothrow_invocable_v<Func>) {
   static_assert(
       std::is_same_v<std::invoke_result_t<Func>, T>,
@@ -117,14 +117,14 @@ CORO_INLINE T& box<T>::construct_with(Func&& func) noexcept(
 }
 
 template <typename T>
-CORO_INLINE T& box<T&>::construct(T& value) noexcept {
+CORO_INLINE T& slot<T&>::construct(T& value) noexcept {
   value_ = std::addressof(value);
   return value;
 }
 
 template <typename T>
 template <typename Func>
-CORO_INLINE T& box<T&>::construct_with(Func&& func) noexcept(
+CORO_INLINE T& slot<T&>::construct_with(Func&& func) noexcept(
     std::is_nothrow_invocable_v<Func>) {
   static_assert(std::is_same_v<std::invoke_result_t<Func>, T&>);
   value_ = std::addressof(std::forward<Func>(func)());
@@ -132,14 +132,14 @@ CORO_INLINE T& box<T&>::construct_with(Func&& func) noexcept(
 }
 
 template <typename T>
-CORO_INLINE T&& box<T&&>::construct(T&& value) noexcept {
+CORO_INLINE T&& slot<T&&>::construct(T&& value) noexcept {
   value_ = std::addressof(value);
   return static_cast<T&&>(value);
 }
 
 template <typename T>
 template <typename Func>
-CORO_INLINE T&& box<T&&>::construct_with(Func&& func) noexcept(
+CORO_INLINE T&& slot<T&&>::construct_with(Func&& func) noexcept(
     std::is_nothrow_invocable_v<Func>) {
   static_assert(std::is_same_v<std::invoke_result_t<Func>, T&&>);
   value_ = std::addressof(std::forward<Func>(func)());
@@ -147,42 +147,42 @@ CORO_INLINE T&& box<T&&>::construct_with(Func&& func) noexcept(
 }
 
 template <typename Func>
-CORO_INLINE void box<void>::construct_with(Func&& func) noexcept(
+CORO_INLINE void slot<void>::construct_with(Func&& func) noexcept(
     std::is_nothrow_invocable_v<Func>) {
   static_assert(std::is_void_v<std::invoke_result_t<Func>>);
   std::forward<Func>(func)();
 }
 
 template <typename T, typename... Args>
-[[maybe_unused]] CORO_FUNC T& box_emplace(box<T>& b, Args&&... args) noexcept(
+[[maybe_unused]] CORO_FUNC T& slot_emplace(slot<T>& s, Args&&... args) noexcept(
     std::is_nothrow_constructible_v<T, Args...>) {
-  auto* p = ::new (std::addressof(b)) box<T>{};
-  scope_guard guard{[p]() noexcept { p->~box(); }};
-  decltype(auto) t = b.construct(std::forward<Args>(args)...);
+  auto* p = ::new (std::addressof(s)) slot<T>{};
+  scope_guard guard{[p]() noexcept { p->~slot(); }};
+  decltype(auto) t = s.construct(std::forward<Args>(args)...);
   guard.release();
   return t;
 }
 
 template <typename T, typename Func>
-[[maybe_unused]] CORO_FUNC T& box_emplace_with(box<T>& b, Func func) noexcept(
+[[maybe_unused]] CORO_FUNC T& slot_emplace_with(slot<T>& s, Func func) noexcept(
     std::is_nothrow_invocable_v<Func>) {
-  auto* p = ::new (std::addressof(b)) box<T>{};
-  scope_guard guard{[p]() noexcept { p->~box(); }};
-  decltype(auto) t = b.construct_with(std::forward<Func>(func));
+  auto* p = ::new (std::addressof(s)) slot<T>{};
+  scope_guard guard{[p]() noexcept { p->~slot(); }};
+  decltype(auto) t = s.construct_with(std::forward<Func>(func));
   guard.release();
   return t;
 }
 
-CORO_FUNC void box_emplace(box<void>& b) noexcept {
-  (::new (std::addressof(b)) box<void>{})->construct();
+CORO_FUNC void slot_emplace(slot<void>& s) noexcept {
+  (::new (std::addressof(s)) slot<void>{})->construct();
 }
 
 template <typename T>
-CORO_FUNC void box_destroy(box<T>& b) noexcept {
-  b.destruct();
-  b.~box();
+CORO_FUNC void slot_destroy(slot<T>& s) noexcept {
+  s.destruct();
+  s.~slot();
 }
 
 }  // namespace coro::utils
 
-#endif  // CORO_UTILS_BOX_H
+#endif  // CORO_UTILS_SLOT_H

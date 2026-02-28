@@ -22,7 +22,7 @@ struct result {
         std::terminate();
       } else {
         res.reset();
-        utils::box_emplace(res.exception_ptr, std::current_exception());
+        utils::slot_emplace(res.exception_ptr, std::current_exception());
         res.type = result_type::exception;
       }
     }
@@ -53,7 +53,7 @@ struct result {
     void set_value(Args &&...args) noexcept(
         nothrow || std::is_nothrow_constructible_v<T, Args...>) {
       res.reset();
-      utils::box_emplace(res.value, std::forward<Args>(args)...);
+      utils::slot_emplace(res.value, std::forward<Args>(args)...);
       res.type = result_type::value;
     }
   };

@@ -4,7 +4,7 @@
 #include <exception>
 #include <utility>
 
-#include "coro/utils/box.h"
+#include "coro/utils/slot.h"
 
 namespace coro::utils {
 
@@ -14,8 +14,8 @@ struct expected {
 
   result_type type{result_type::empty};
   union {
-    box<T> value;
-    box<std::exception_ptr> exception_ptr;
+    slot<T> value;
+    slot<std::exception_ptr> exception_ptr;
   };
 
   expected() noexcept {}
@@ -24,10 +24,10 @@ struct expected {
   void reset() noexcept {
     switch (std::exchange(type, result_type::empty)) {
       case result_type::value:
-        box_destroy(value);
+        slot_destroy(value);
         break;
       case result_type::exception:
-        box_destroy(exception_ptr);
+        slot_destroy(exception_ptr);
         break;
       default:;
     }

@@ -3,7 +3,7 @@
 
 #include <utility>
 
-#include "coro/utils/box.h"
+#include "coro/utils/slot.h"
 
 namespace coro::utils {
 
@@ -13,7 +13,7 @@ struct payload {
 
   result_type type{result_type::empty};
   union {
-    box<T> value;
+    slot<T> value;
   };
 
   payload() noexcept {}
@@ -22,7 +22,7 @@ struct payload {
   void reset() noexcept {
     switch (std::exchange(type, result_type::empty)) {
       case result_type::value:
-        box_destroy(value);
+        slot_destroy(value);
         break;
       default:;
     }
