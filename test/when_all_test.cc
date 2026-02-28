@@ -22,9 +22,9 @@ class WhenAllContractTest : public testing::Test {};
 using WhenAllFlavors = testing::Types<TaskFlavor, NothrowTaskFlavor>;
 TYPED_TEST_SUITE(WhenAllContractTest, WhenAllFlavors);
 
-// TYPED_TEST(WhenAllContractTest, NoArgs) {
-//   [[maybe_unused]] std::tuple<> result = coro::sync_wait(coro::when_all());
-// }
+TYPED_TEST(WhenAllContractTest, NoArgs) {
+  [[maybe_unused]] std::tuple<> result = coro::sync_wait(coro::when_all());
+}
 
 TYPED_TEST(WhenAllContractTest, OneArgs) {
   using void_task = TypeParam::template task_t<>;
@@ -74,6 +74,19 @@ TYPED_TEST(WhenAllContractTest, WithVoidTask) {
   auto [x] = coro::sync_wait(coro::when_all(make_void_task()));
   (void)x;
   EXPECT_EQ(void_task_count, 1);
+
+  auto [a, b] =
+      coro::sync_wait(coro::when_all(make_void_task(), make_void_task()));
+  (void)a;
+  (void)b;
+  EXPECT_EQ(void_task_count, 3);
+
+  auto [v1, i, v2] = coro::sync_wait(
+      coro::when_all(make_void_task(), make_int_task(123), make_void_task()));
+  (void)v1;
+  (void)v2;
+  EXPECT_EQ(void_task_count, 5);
+  EXPECT_EQ(i, 123);
 }
 
 TEST(WhenAllTest, IfAnyTaskThrows) {
