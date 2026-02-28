@@ -12,7 +12,7 @@
 
 namespace coro::_when_all {
 
-template <typename... Tasks>
+template <typename... Tasks> requires(sizeof...(Tasks) > 0)
 CORO_FUNC auto when_all_ready_awaitable<
     std::tuple<Tasks...>>::type::operator co_await() & noexcept {
   struct awaiter : awaiter_base<value_type> {
@@ -24,7 +24,7 @@ CORO_FUNC auto when_all_ready_awaitable<
   return awaiter{*this};
 }
 
-template <typename... Tasks>
+template <typename... Tasks> requires(sizeof...(Tasks) > 0)
 CORO_FUNC auto when_all_ready_awaitable<
     std::tuple<Tasks...>>::type::operator co_await() && noexcept {
   struct awaiter : awaiter_base<value_type> {
@@ -38,14 +38,14 @@ CORO_FUNC auto when_all_ready_awaitable<
   return awaiter{*this};
 }
 
-template <typename... Tasks>
+template <typename... Tasks> requires(sizeof...(Tasks) > 0)
 CORO_FUNC bool when_all_ready_awaitable<std::tuple<Tasks...>>::type::try_await(
     const std::coroutine_handle<> awaiting_coroutine) noexcept {
   start_all_tasks(std::index_sequence_for<Tasks...>{});
   return latch_.try_await(awaiting_coroutine);
 }
 
-template <typename... Tasks>
+template <typename... Tasks> requires(sizeof...(Tasks) > 0)
 template <std::size_t... Indexes>
 CORO_FUNC void
 when_all_ready_awaitable<std::tuple<Tasks...>>::type::start_all_tasks(
