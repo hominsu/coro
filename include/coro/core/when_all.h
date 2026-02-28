@@ -45,7 +45,7 @@ class when_all_ready_awaitable<std::tuple<>>::type {
   constexpr std::tuple<> await_resume() const noexcept { return {}; }
 };
 
-template <typename... Tasks>
+template <typename... Tasks> requires(sizeof...(Tasks) > 0)
 struct when_all_ready_awaitable<std::tuple<Tasks...>> final {
   class [[nodiscard]] type {
     using value_type = std::tuple<Tasks...>;
