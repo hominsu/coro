@@ -3,9 +3,10 @@
 
 #include <memory>
 #include <type_traits>
+#include <utility>
 
 #include "coro/defs.h"
-#include "coro/utils/scoped_guard.h"
+#include "scoped_guard.h"
 
 namespace coro::utils {
 
