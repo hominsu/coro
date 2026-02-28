@@ -237,13 +237,13 @@ template <typename... Awaitables>
   requires(is_awaitable<Awaitables &&> && ...)
 auto when_all(Awaitables&&... awaitables) {
   return transform(
-      [](auto&& task_tuple) {
+      []<typename Tuple>(Tuple&& task_tuple) {
         return std::apply(
-            [](auto&&... tasks) {
+            []<typename... Tasks>(Tasks&&... tasks) {
               return std::make_tuple(
-                  static_cast<decltype(tasks)>(tasks).non_void_result()...);
+                  std::forward<Tasks>(tasks).non_void_result()...);
             },
-            static_cast<decltype(task_tuple)>(task_tuple));
+            std::forward<Tuple>(task_tuple));
       },
       when_all_ready(std::forward<Awaitables>(awaitables)...));
 }
