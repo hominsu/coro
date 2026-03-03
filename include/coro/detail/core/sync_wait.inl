@@ -1,5 +1,5 @@
-#ifndef CORO_DETAIL_CORE_SYNC_WAIT_TASK_INL
-#define CORO_DETAIL_CORE_SYNC_WAIT_TASK_INL
+#ifndef CORO_DETAIL_CORE_SYNC_WAIT_INL
+#define CORO_DETAIL_CORE_SYNC_WAIT_INL
 
 #include <concepts>
 #include <coroutine>
@@ -60,4 +60,4 @@ CORO_INLINE decltype(auto) sync_wait_task<T, nothrow>::type::result() const&& {
 
 }  // namespace coro::_sync_wait_task
 
-#endif  // CORO_DETAIL_CORE_SYNC_WAIT_TASK_INL
+#endif  // CORO_DETAIL_CORE_SYNC_WAIT_INL
