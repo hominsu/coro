@@ -3,7 +3,7 @@
 
 #include <utility>
 
-#include "coro/utils/slot.h"
+#include "slot.h"
 
 namespace coro::utils {
 

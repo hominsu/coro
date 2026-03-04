@@ -19,7 +19,8 @@ struct [[nodiscard]] scope_guard {
   bool released_{false};
 
  public:
-  explicit scope_guard(Func&& func) noexcept : func_(std::forward<Func>(func)) {}
+  explicit scope_guard(Func&& func) noexcept
+      : func_(std::forward<Func>(func)) {}
   ~scope_guard() { reset(); }
 
   void release() noexcept { released_ = true; }

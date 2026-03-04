@@ -52,7 +52,7 @@ CORO_FUNC bool task<T, nothrow>::type::is_ready() const noexcept {
 }
 
 template <typename T, bool nothrow>
-CORO_INLINE auto task<T, nothrow>::type::operator co_await() const & {
+CORO_INLINE auto task<T, nothrow>::type::operator co_await() const& {
   struct awaiter : awaiter_base {
     using awaiter_base::awaiter_base;
 
@@ -68,7 +68,7 @@ CORO_INLINE auto task<T, nothrow>::type::operator co_await() const & {
 }
 
 template <typename T, bool nothrow>
-CORO_INLINE auto task<T, nothrow>::type::operator co_await() const && {
+CORO_INLINE auto task<T, nothrow>::type::operator co_await() const&& {
   struct awaiter : awaiter_base {
     using awaiter_base::awaiter_base;
     decltype(auto) await_resume() {
