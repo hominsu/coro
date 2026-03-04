@@ -19,6 +19,7 @@ class transform_awaiter {
 
  public:
   transform_awaiter(Func&& func, Awaitable&& awaitable) noexcept(
+      std::is_nothrow_move_constructible_v<Func> &&
       std::is_nothrow_move_constructible_v<underlying_awaiter_t> &&
       noexcept(utils::get_awaiter(std::forward<Awaitable>(awaitable))))
       : func_(std::forward<Func>(func)),
@@ -29,7 +30,8 @@ class transform_awaiter {
 
   template <typename Promise>
   decltype(auto) await_suspend(std::coroutine_handle<Promise> coro) noexcept(
-      noexcept(static_cast<underlying_awaiter_t&&>(awaiter_).await_suspend(coro)));
+      noexcept(
+          static_cast<underlying_awaiter_t&&>(awaiter_).await_suspend(coro)));
 
   decltype(auto) await_resume() noexcept(
       std::is_nothrow_invocable_v<Func> &&
@@ -53,16 +55,16 @@ class transform_awaitable {
 
  public:
   template <typename F, typename A>
-    requires(std::is_constructible_v<Func, F> &&
-             std::is_constructible_v<Awaitable, A>)
+    requires(std::is_constructible_v<Func, F &&> &&
+             std::is_constructible_v<Awaitable, A &&>)
   explicit transform_awaitable(F&& f, A&& a) noexcept(
-      std::is_nothrow_constructible_v<Func, F> &&
-      std::is_nothrow_constructible_v<Awaitable, A>)
+      std::is_nothrow_constructible_v<Func, F&&> &&
+      std::is_nothrow_constructible_v<Awaitable, A&&>)
       : func_(std::forward<F>(f)), awaitable_(std::forward<A>(a)) {}
 
-  auto operator co_await() const&;
-  auto operator co_await() &;
-  auto operator co_await() &&;
+  transform_awaiter<const Func&, const Awaitable&> operator co_await() const&;
+  transform_awaiter<Func&, Awaitable&> operator co_await() &;
+  transform_awaiter<Func&&, Awaitable&&> operator co_await() &&;
 
  private:
   CORO_NO_UNIQUE_ADDRESS Func func_;
@@ -83,9 +85,8 @@ struct transform_adopt {
 template <typename Func, typename Awaitable>
   requires is_awaitable<Awaitable>
 CORO_NOINLINE auto transform(Func&& func, Awaitable&& awaitable) {
-  return _transform::transform_awaitable<
-      std::remove_cv_t<std::remove_reference_t<Func>>,
-      std::remove_cv_t<std::remove_reference_t<Awaitable>>>(
+  return _transform::transform_awaitable<std::remove_cvref_t<Func>,
+                                         std::remove_cvref_t<Awaitable>>(
       std::forward<Func>(func), std::forward<Awaitable>(awaitable));
 }
 

@@ -49,20 +49,21 @@ transform_awaiter<Func, Awaitable>::await_resume() noexcept(
 }
 
 template <typename Func, typename Awaitable>
-CORO_INLINE auto transform_awaitable<Func, Awaitable>::operator co_await()
-    const& {
-  return transform_awaiter<const Func&, const Awaitable&>(func_, awaitable_);
+CORO_INLINE transform_awaiter<const Func&, const Awaitable&>
+    transform_awaitable<Func, Awaitable>::operator co_await() const& {
+  return {func_, awaitable_};
 }
 
 template <typename Func, typename Awaitable>
-CORO_INLINE auto transform_awaitable<Func, Awaitable>::operator co_await() & {
-  return transform_awaiter<Func&, Awaitable&>(func_, awaitable_);
+CORO_INLINE transform_awaiter<Func&, Awaitable&>
+    transform_awaitable<Func, Awaitable>::operator co_await() & {
+  return {func_, awaitable_};
 }
 
 template <typename Func, typename Awaitable>
-CORO_INLINE auto transform_awaitable<Func, Awaitable>::operator co_await() && {
-  return transform_awaiter<Func&&, Awaitable&&>(std::move(func_),
-                                                std::move(awaitable_));
+CORO_INLINE transform_awaiter<Func&&, Awaitable&&>
+    transform_awaitable<Func, Awaitable>::operator co_await() && {
+  return {std::move(func_), std::move(awaitable_)};
 }
 
 }  // namespace coro::_transform
