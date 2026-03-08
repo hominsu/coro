@@ -33,6 +33,17 @@ struct move_only_awaitable {
   int await_resume() const noexcept { return value; }
 };
 
+struct throwing_dtor_awaitable {
+  int value = 0;
+
+  explicit throwing_dtor_awaitable(int v) noexcept : value(v) {}
+  ~throwing_dtor_awaitable() noexcept(false) {}
+
+  bool await_ready() const noexcept { return true; }
+  void await_suspend(std::coroutine_handle<>) const noexcept {}
+  int await_resume() const noexcept { return value; }
+};
+
 struct TaskFlavor {
   template <typename T = void>
   using task_t = coro::task<T>;
@@ -85,6 +96,11 @@ TYPED_TEST(SyncWaitContractTest, SyncWaitWithLvalueAwaitableDoesNotTakeOwnership
   EXPECT_EQ(coro::sync_wait(awaitable), 7);
   EXPECT_EQ(move_only_awaitable::move_construction_count, 0);
   EXPECT_EQ(awaitable.value, 7);
+}
+
+TYPED_TEST(SyncWaitContractTest, SyncWaitWithLvalueAwaitableSupportsThrowingDtor) {
+  throwing_dtor_awaitable awaitable{11};
+  EXPECT_EQ(coro::sync_wait(awaitable), 11);
 }
 
 TYPED_TEST(SyncWaitContractTest, MakeSyncWaitTaskWithRvalueAwaitableTakesOwnership) {
