@@ -159,7 +159,7 @@ template <typename T, typename... Args>
     std::is_nothrow_constructible_v<T, Args...>) {
   auto* p = ::new (std::addressof(s)) slot<T>{};
   scope_guard guard{[p]() noexcept { p->~slot(); }};
-  decltype(auto) t = s.construct(std::forward<Args>(args)...);
+  decltype(auto) t = p->construct(std::forward<Args>(args)...);
   guard.release();
   return t;
 }
@@ -169,7 +169,7 @@ template <typename T, typename Func>
     std::is_nothrow_invocable_v<Func>) {
   auto* p = ::new (std::addressof(s)) slot<T>{};
   scope_guard guard{[p]() noexcept { p->~slot(); }};
-  decltype(auto) t = s.construct_with(std::forward<Func>(func));
+  decltype(auto) t = p->construct_with(std::forward<Func>(func));
   guard.release();
   return t;
 }
