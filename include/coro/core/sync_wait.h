@@ -8,10 +8,8 @@
 
 #include "coro/defs.h"
 #include "coro/type_traits.h"
-#include "coro/utils/awaitable_holder.h"
 #include "coro/utils/coro_holder.h"
 #include "coro/utils/coro_result.h"
-#include "coro/utils/slot.h"
 #include "sync_manual_reset_event.h"
 
 namespace coro {
@@ -111,119 +109,24 @@ using sync_wait_task = _sync_wait_task::sync_wait_task<T, false>::type;
 template <typename T = void>
 using nothrow_sync_wait_task = _sync_wait_task::sync_wait_task<T, true>::type;
 
-namespace _sync_wait_task {
-
-template <typename Storage>
-class awaitable_holder final {
- public:
-  using storage_type = Storage;
-
-  template <typename Awaitable>
-    requires std::constructible_from<storage_type, Awaitable&&>
-  explicit awaitable_holder(Awaitable&& awaitable) noexcept(
-      std::is_nothrow_constructible_v<storage_type, Awaitable&&>) {
-    storage_.construct(std::forward<Awaitable>(awaitable));
-    has_value_ = true;
-  }
-
-  awaitable_holder(const awaitable_holder&) = delete;
-  awaitable_holder& operator=(const awaitable_holder&) = delete;
-  awaitable_holder& operator=(awaitable_holder&&) = delete;
-
-  awaitable_holder(awaitable_holder&& other) noexcept(
-      std::is_nothrow_constructible_v<
-          storage_type, decltype(std::declval<awaitable_holder&>().get())>) {
-    storage_.construct(std::move(other).get());
-    has_value_ = true;
-  }
-
-  ~awaitable_holder() {
-    if (has_value_) {
-      storage_.destruct();
-    }
-  }
-
-  decltype(auto) get() noexcept {
-    if constexpr (std::is_reference_v<storage_type>) {
-      return storage_.get();
-    } else {
-      return std::move(storage_).get();
-    }
-  }
-
- private:
-  utils::slot<storage_type> storage_;
-  bool has_value_{false};
-};
-
-template <typename Awaitable>
-using task_holder_t =
-    std::conditional_t<std::is_lvalue_reference_v<Awaitable>,
-                       awaitable_holder<std::remove_reference_t<Awaitable>&>,
-                       awaitable_holder<std::remove_reference_t<Awaitable>>>;
-
-template <typename Awaitable>
-using sync_wait_holder_t =
-    std::conditional_t<std::is_lvalue_reference_v<Awaitable>,
-                       awaitable_holder<std::remove_reference_t<Awaitable>&>,
-                       awaitable_holder<std::remove_reference_t<Awaitable>&&>>;
-
-template <typename Holder>
-using holder_awaitable_t = decltype(std::declval<Holder&>().get());
-
-template <typename Holder>
-using holder_result_t = awaiter_result_t<holder_awaitable_t<Holder>>;
-
-template <typename Holder, typename T = holder_result_t<Holder>>
-  requires is_awaitable<holder_awaitable_t<Holder>>
-coro::sync_wait_task<T> make_sync_wait_task_impl(Holder holder) {
+template <typename Awaitable, typename T = awaiter_result_t<Awaitable&&>>
+  requires is_awaitable<Awaitable&&>
+sync_wait_task<T> make_sync_wait_task(Awaitable&& awaitable) {
   if constexpr (std::is_same_v<void, T>) {
-    co_await holder.get();
+    co_await std::forward<Awaitable>(awaitable);
   } else {
-    co_yield co_await holder.get();
+    co_yield co_await std::forward<Awaitable>(awaitable);
   }
 }
 
 template <typename Awaitable>
-task_holder_t<Awaitable&&> make_task_holder(Awaitable&& awaitable) {
-  return task_holder_t<Awaitable&&>{std::forward<Awaitable>(awaitable)};
-}
-
-template <typename Awaitable>
-sync_wait_holder_t<Awaitable&&> make_sync_wait_holder(Awaitable&& awaitable) {
-  return sync_wait_holder_t<Awaitable&&>{std::forward<Awaitable>(awaitable)};
-}
-
-template <typename Holder, typename T = holder_result_t<Holder>>
-T sync_wait_impl(Holder holder) {
-  auto task = make_sync_wait_task_impl(std::move(holder));
+  requires is_awaitable<Awaitable&&>
+awaiter_result_t<Awaitable&&> sync_wait(Awaitable&& awaitable) {
+  auto task = coro::make_sync_wait_task(std::forward<Awaitable>(awaitable));
   sync_manual_reset_event event;
   task.start(event);
   event.wait();
-
-  if constexpr (std::is_lvalue_reference_v<T>) {
-    return task.result();
-  } else {
-    return std::move(task).result();
-  }
-}
-
-}  // namespace _sync_wait_task
-
-template <typename Awaitable>
-  requires is_awaitable<Awaitable&&>
-auto make_sync_wait_task(Awaitable&& awaitable) {
-  return _sync_wait_task::make_sync_wait_task_impl(
-      _sync_wait_task::make_task_holder(std::forward<Awaitable>(awaitable)));
-}
-
-template <typename Awaitable,
-          typename T = _sync_wait_task::holder_result_t<
-              _sync_wait_task::sync_wait_holder_t<Awaitable&&>>>
-  requires is_awaitable<Awaitable&&>
-T sync_wait(Awaitable&& awaitable) {
-  return _sync_wait_task::sync_wait_impl(_sync_wait_task::make_sync_wait_holder(
-      std::forward<Awaitable>(awaitable)));
+  return std::move(task).result();
 }
 
 }  // namespace coro
