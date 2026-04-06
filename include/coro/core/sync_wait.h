@@ -129,7 +129,7 @@ sync_wait_task<T> make_sync_wait_task(Awaitable&& awaitable) {
 
 template <typename Awaitable, typename T = awaiter_result_t<Awaitable&&>>
   requires is_awaitable<Awaitable&&>
-sync_wait_task<T> make_nothrow_sync_wait_task(Awaitable&& awaitable) {
+nothrow_sync_wait_task<T> make_nothrow_sync_wait_task(Awaitable&& awaitable) {
   return _sync_wait_task::_make_sync_wait_task<true>(
       std::forward<Awaitable>(awaitable));
 }
