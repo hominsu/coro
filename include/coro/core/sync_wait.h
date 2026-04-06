@@ -137,7 +137,7 @@ nothrow_sync_wait_task<T> make_nothrow_sync_wait_task(Awaitable&& awaitable) {
 template <typename Awaitable>
   requires is_awaitable<Awaitable&&>
 awaiter_result_t<Awaitable&&> sync_wait(Awaitable&& awaitable) {
-  auto task = make_sync_wait_task(std::forward<Awaitable>(awaitable));
+  auto task = coro::make_sync_wait_task(std::forward<Awaitable>(awaitable));
   sync_manual_reset_event event;
   task.start(event);
   event.wait();
