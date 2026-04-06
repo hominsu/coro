@@ -101,6 +101,17 @@ class sync_wait_task<T, nothrow>::type final
   decltype(auto) result() const&&;
 };
 
+template <bool nothrow, typename Awaitable,
+          typename T = awaiter_result_t<Awaitable&&>>
+  requires is_awaitable<Awaitable&&>
+sync_wait_task<T, nothrow>::type _make_sync_wait_task(Awaitable&& awaitable) {
+  if constexpr (std::is_same_v<void, T>) {
+    co_await std::forward<Awaitable>(awaitable);
+  } else {
+    co_yield co_await std::forward<Awaitable>(awaitable);
+  }
+}
+
 }  // namespace _sync_wait_task
 
 template <typename T = void>
@@ -112,17 +123,21 @@ using nothrow_sync_wait_task = _sync_wait_task::sync_wait_task<T, true>::type;
 template <typename Awaitable, typename T = awaiter_result_t<Awaitable&&>>
   requires is_awaitable<Awaitable&&>
 sync_wait_task<T> make_sync_wait_task(Awaitable&& awaitable) {
-  if constexpr (std::is_same_v<void, T>) {
-    co_await std::forward<Awaitable>(awaitable);
-  } else {
-    co_yield co_await std::forward<Awaitable>(awaitable);
-  }
+  return _sync_wait_task::_make_sync_wait_task<false>(
+      std::forward<Awaitable>(awaitable));
+}
+
+template <typename Awaitable, typename T = awaiter_result_t<Awaitable&&>>
+  requires is_awaitable<Awaitable&&>
+sync_wait_task<T> make_nothrow_sync_wait_task(Awaitable&& awaitable) {
+  return _sync_wait_task::_make_sync_wait_task<true>(
+      std::forward<Awaitable>(awaitable));
 }
 
 template <typename Awaitable>
   requires is_awaitable<Awaitable&&>
 awaiter_result_t<Awaitable&&> sync_wait(Awaitable&& awaitable) {
-  auto task = coro::make_sync_wait_task(std::forward<Awaitable>(awaitable));
+  auto task = make_sync_wait_task(std::forward<Awaitable>(awaitable));
   sync_manual_reset_event event;
   task.start(event);
   event.wait();

@@ -44,7 +44,8 @@ struct TaskFlavor {
   using task_t = coro::task<T>;
 
   template <typename Awaitable>
-    requires coro::is_awaitable<Awaitable&&>
+    requires std::is_rvalue_reference_v<Awaitable&&> &&
+             coro::is_awaitable<Awaitable&&>
   static auto make(Awaitable&& awaitable) {
     return coro::make_task(std::forward<Awaitable>(awaitable));
   }
@@ -55,7 +56,8 @@ struct NothrowTaskFlavor {
   using task_t = coro::nothrow_task<T>;
 
   template <typename Awaitable>
-    requires coro::is_awaitable<Awaitable&&>
+    requires std::is_rvalue_reference_v<Awaitable&&> &&
+             coro::is_awaitable<Awaitable&&>
   static auto make(Awaitable&& awaitable) {
     return coro::make_nothrow_task(std::forward<Awaitable>(awaitable));
   }
