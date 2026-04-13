@@ -143,7 +143,8 @@ template <typename Func>
 CORO_INLINE T&& slot<T&&>::construct_with(Func&& func) noexcept(
     std::is_nothrow_invocable_v<Func>) {
   static_assert(std::is_same_v<std::invoke_result_t<Func>, T&&>);
-  value_ = std::addressof(std::forward<Func>(func)());
+  T&& value = std::forward<Func>(func)();
+  value_ = std::addressof(value);
   return get();
 }
 
@@ -155,7 +156,7 @@ CORO_INLINE void slot<void>::construct_with(Func&& func) noexcept(
 }
 
 template <typename T, typename... Args>
-[[maybe_unused]] CORO_FUNC T& slot_emplace(slot<T>& s, Args&&... args) noexcept(
+[[maybe_unused]] CORO_INLINE T& slot_emplace(slot<T>& s, Args&&... args) noexcept(
     std::is_nothrow_constructible_v<T, Args...>) {
   auto* p = ::new (std::addressof(s)) slot<T>{};
   scope_guard guard{[p]() noexcept { p->~slot(); }};
@@ -165,7 +166,7 @@ template <typename T, typename... Args>
 }
 
 template <typename T, typename Func>
-[[maybe_unused]] CORO_FUNC T& slot_emplace_with(slot<T>& s, Func func) noexcept(
+[[maybe_unused]] CORO_INLINE T& slot_emplace_with(slot<T>& s, Func func) noexcept(
     std::is_nothrow_invocable_v<Func>) {
   auto* p = ::new (std::addressof(s)) slot<T>{};
   scope_guard guard{[p]() noexcept { p->~slot(); }};
