@@ -2,9 +2,11 @@
 #define CORO_CORE_WHEN_ALL_H
 
 #include <coroutine>
+#include <ranges>
 #include <tuple>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 #include "coro/type_traits.h"
 #include "coro/utils/coro_holder.h"
@@ -84,31 +86,36 @@ struct when_all_ready_awaitable<std::tuple<Tasks...>> final {
 };
 
 template <typename Container>
-class when_all_ready_awaitable<Container>::type {
-  using value_type = Container;
-  friend struct awaiter_base<value_type>;
+  requires std::ranges::sized_range<Container>
+struct when_all_ready_awaitable<Container> final {
+  class [[nodiscard]] type {
+    using value_type = Container;
+    friend struct awaiter_base<value_type>;
 
- public:
-  explicit type(value_type&& tasks) noexcept
-      : latch_(tasks.size()), tasks_(std::forward<value_type>(tasks)) {}
+   public:
+    explicit type(value_type&& tasks) noexcept
+        : latch_(std::ranges::size(tasks)),
+          tasks_(std::forward<value_type>(tasks)) {}
 
-  type(type&& rhs) noexcept(std::is_nothrow_move_constructible_v<value_type>)
-      : latch_(rhs.tasks_.size()), tasks_(std::move(rhs.tasks_)) {}
+    type(type&& rhs) noexcept(std::is_nothrow_move_constructible_v<value_type>)
+        : latch_(std::ranges::size(rhs.tasks_)),
+          tasks_(std::move(rhs.tasks_)) {}
 
-  type(const type&) = delete;
-  type& operator=(const type&) = delete;
+    type(const type&) = delete;
+    type& operator=(const type&) = delete;
 
-  auto operator co_await() & noexcept;
-  auto operator co_await() && noexcept;
+    auto operator co_await() & noexcept;
+    auto operator co_await() && noexcept;
 
- private:
-  bool is_ready() const noexcept { return latch_.is_ready(); }
+   private:
+    bool is_ready() const noexcept { return latch_.is_ready(); }
 
-  bool try_await(std::coroutine_handle<> awaiting_coroutine) noexcept;
+    bool try_await(std::coroutine_handle<> awaiting_coroutine) noexcept;
 
- private:
-  utils::latch latch_;
-  value_type tasks_;
+   private:
+    utils::latch latch_;
+    value_type tasks_;
+  };
 };
 
 template <typename T, typename Derived>
@@ -233,6 +240,25 @@ auto when_all_ready(Awaitables&&... awaitables) {
           make_when_all_task(std::forward<Awaitables>(awaitables))...));
 }
 
+template <typename Container,
+          typename Awaitable =
+              std::ranges::range_value_t<std::remove_cvref_t<Container>>,
+          typename T = awaiter_result_t<Awaitable>>
+  requires std::ranges::range<Container> && is_awaitable<Awaitable>
+auto when_all_ready(Container awaitables) {
+  std::vector<when_all_task<T>> tasks;
+  if constexpr (std::ranges::sized_range<Container>) {
+    tasks.reserve(std::ranges::size(awaitables));
+  }
+
+  for (auto&& awaitable : awaitables) {
+    tasks.emplace_back(make_when_all_task(std::move(awaitable)));
+  }
+
+  return when_all_ready_awaitable<std::vector<when_all_task<T>>>(
+      std::move(tasks));
+}
+
 template <typename... Awaitables>
   requires(is_awaitable<Awaitables &&> && ...)
 auto when_all(Awaitables&&... awaitables) {
@@ -246,6 +272,19 @@ auto when_all(Awaitables&&... awaitables) {
             std::forward<Tuple>(task_tuple));
       },
       when_all_ready(std::forward<Awaitables>(awaitables)...));
+}
+
+template <typename Container, typename Awaitable = std::ranges::range_value_t<
+                                  std::remove_cvref_t<Container>>>
+  requires std::ranges::range<Container> && is_awaitable<Awaitable>
+auto when_all(Container awaitables) {
+  return transform(
+      [](auto&& tasks) {
+        for (auto& task : tasks) {
+          task.result();
+        }
+      },
+      when_all_ready(std::move(awaitables)));
 }
 
 }  // namespace coro

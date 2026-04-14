@@ -95,22 +95,26 @@ CORO_NOINLINE auto transform(Func&& func) {
   return _transform::transform_adopt<Func>{std::forward<Func>(func)};
 }
 
-template <typename T, typename Func>
+template <typename Awaitable, typename Func>
+  requires is_awaitable<Awaitable>
 CORO_NOINLINE decltype(auto) operator|(
-    T&& value, _transform::transform_adopt<Func>&& adopt) {
-  return transform(std::forward<Func>(adopt.func), std::forward<T>(value));
+    Awaitable&& awaitable, _transform::transform_adopt<Func>&& adopt) {
+  return transform(std::forward<Func>(adopt.func),
+                   std::forward<Awaitable>(awaitable));
 }
 
-template <typename T, typename Func>
+template <typename Awaitable, typename Func>
+  requires is_awaitable<Awaitable>
 CORO_NOINLINE decltype(auto) operator|(
-    T&& value, const _transform::transform_adopt<Func>& adopt) {
-  return transform(adopt.func, std::forward<T>(value));
+    Awaitable&& awaitable, const _transform::transform_adopt<Func>& adopt) {
+  return transform(adopt.func, std::forward<Awaitable>(awaitable));
 }
 
-template <typename T, typename Func>
+template <typename Awaitable, typename Func>
+  requires is_awaitable<Awaitable>
 CORO_NOINLINE decltype(auto) operator|(
-    T&& value, _transform::transform_adopt<Func>& adopt) {
-  return transform(adopt.func, std::forward<T>(value));
+    Awaitable&& awaitable, _transform::transform_adopt<Func>& adopt) {
+  return transform(adopt.func, std::forward<Awaitable>(awaitable));
 }
 
 }  // namespace coro
