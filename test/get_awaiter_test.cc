@@ -17,7 +17,7 @@ struct CountingAwaiter {
   bool await_ready() noexcept { return true; }
   void await_suspend(std::coroutine_handle<>) noexcept {}
   int await_resume() noexcept {
-    ++(*resume_count);
+    ++*resume_count;
     return 42;
   }
 };
@@ -74,9 +74,8 @@ struct MinimalAwaiter {
 };
 
 template <typename T>
-concept can_get_awaiter = requires(T&& value) {
-  coro::utils::get_awaiter(std::forward<T>(value));
-};
+concept can_get_awaiter =
+    requires(T&& value) { coro::utils::get_awaiter(std::forward<T>(value)); };
 
 static_assert(can_get_awaiter<MemberAwaitable>);
 static_assert(can_get_awaiter<FreeAwaitable>);
@@ -95,8 +94,8 @@ TEST(GetAwaiterTest, UsesMemberOperatorCoAwaitWhenAvailable) {
   int free_resumed = 0;
 
   auto run = [&]() -> coro::task<int> {
-    co_return co_await coro::utils::get_awaiter(
-        DualAwaitable{.member_count = &member_resumed, .free_count = &free_resumed});
+    co_return co_await coro::utils::get_awaiter(DualAwaitable{
+        .member_count = &member_resumed, .free_count = &free_resumed});
   };
 
   EXPECT_EQ(coro::sync_wait(run()), 42);
@@ -108,7 +107,8 @@ TEST(GetAwaiterTest, UsesFreeOperatorCoAwaitWhenNoMemberExists) {
   int free_resumed = 0;
 
   auto run = [&]() -> coro::task<int> {
-    co_return co_await coro::utils::get_awaiter(FreeAwaitable{.free_count = &free_resumed});
+    co_return co_await coro::utils::get_awaiter(
+        FreeAwaitable{.free_count = &free_resumed});
   };
 
   EXPECT_EQ(coro::sync_wait(run()), 42);
