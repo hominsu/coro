@@ -55,8 +55,8 @@ class transform_awaitable {
 
  public:
   template <typename F, typename A>
-    requires(std::is_constructible_v<Func, F &&> &&
-             std::is_constructible_v<Awaitable, A &&>)
+    requires(std::constructible_from<Func, F &&> &&
+             std::constructible_from<Awaitable, A &&>)
   explicit transform_awaitable(F&& f, A&& a) noexcept(
       std::is_nothrow_constructible_v<Func, F&&> &&
       std::is_nothrow_constructible_v<Awaitable, A&&>)
