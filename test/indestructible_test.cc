@@ -89,6 +89,10 @@ static_assert(std::constructible_from<indestructible<initializer_list_constructi
                                       std::initializer_list<int>>);
 static_assert(std::constructible_from<indestructible<initializer_list_constructible>,
                                       std::initializer_list<double>, double>);
+static_assert(std::is_nothrow_constructible_v<indestructible<no_default_ctor>,
+                                              int>);
+static_assert(!std::is_nothrow_constructible_v<indestructible<no_default_ctor>,
+                                               std::string>);
 
 TEST(IndestructibleTest, AccessorsExposeContainedMap) {
   indestructible<std::map<std::string, int>> data{
