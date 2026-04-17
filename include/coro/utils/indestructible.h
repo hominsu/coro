@@ -24,7 +24,8 @@ class indestructible final {
   template <typename U = T>
     requires(std::constructible_from<T, U &&> &&
              !std::same_as<std::remove_cvref_t<U>, indestructible>)
-  explicit(!std::convertible_to<U &&, T>) constexpr indestructible(U &&u) {
+  explicit(!std::convertible_to<U &&, T>) constexpr indestructible(
+      U &&u) noexcept(std::is_nothrow_constructible_v<T, U &&>) {
     std::construct_at(get(), std::forward<U>(u));
   }
 
