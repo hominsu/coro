@@ -31,6 +31,7 @@ static constexpr std::size_t kCachelineSize =
 #error "coro only support clang++, g++ and visual c++"
 #endif
 
+// inline/noinline
 #if defined(CORO_COMPILER_CLANG)
 #define CORO_INLINE __inline__ __attribute__((always_inline))
 #define CORO_NOINLINE __attribute__((noinline))
@@ -44,6 +45,22 @@ static constexpr std::size_t kCachelineSize =
 #define CORO_INLINE __forceinline
 #define CORO_NOINLINE __declspec(noinline)
 #define CORO_FUNC __forceinline __declspec(nothrow)
+#endif
+
+// attribute
+#if defined(CORO_COMPILER_CLANG) || defined(CORO_COMPILER_GCC)
+#define CORO_ATTR_VISIBILITY_HIDDEN __attribute__((__visibility__("hidden")))
+#else
+#define CORO_ATTR_VISIBILITY_HIDDEN
+#endif
+
+#define CORO_ERASE CORO_INLINE CORO_ATTR_VISIBILITY_HIDDEN
+#define CORO_ERASE_NOINLINE CORO_NOINLINE CORO_ATTR_VISIBILITY_HIDDEN
+
+#if defined(__GXX_RTTI) || defined(__cpp_rtti) || (defined(_MSC_VER) && defined(_CPPRTTI))
+#define CORO_HAS_RTTI 1
+#else
+#define CORO_HAS_RTTI 0
 #endif
 
 #endif  // CORO_DEFS_H
