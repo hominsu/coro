@@ -7,13 +7,13 @@
 
 namespace coro::utils {
 
-template <typename T>
+template <typename T, bool aligned = false>
 struct payload {
   enum class result_type { empty, value };
 
   result_type type{result_type::empty};
   union {
-    slot<T> value;
+    slot<T, aligned> value;
   };
 
   payload() noexcept {}

@@ -3,6 +3,7 @@
 
 #include "core/async_event.h"
 #include "core/mutex.h"
+#include "core/shared_task.h"
 #include "core/sync_event.h"
 #include "core/sync_wait.h"
 #include "core/task.h"

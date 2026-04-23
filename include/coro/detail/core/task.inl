@@ -3,10 +3,10 @@
 
 #include <concepts>
 #include <coroutine>
-#include <type_traits>
 #include <utility>
 
 #include "coro/defs.h"
+#include "coro/utils/broken_promise.h"
 
 namespace coro::_task {
 
@@ -58,7 +58,7 @@ CORO_INLINE auto task<T, nothrow>::type::operator co_await() const& {
 
     decltype(auto) await_resume() {
       if (!this->coro) {
-        throw broken_promise{};
+        throw utils::broken_promise{};
       }
       return this->coro.promise().result();
     }
@@ -73,7 +73,7 @@ CORO_INLINE auto task<T, nothrow>::type::operator co_await() const&& {
     using awaiter_base::awaiter_base;
     decltype(auto) await_resume() {
       if (!this->coro) {
-        throw broken_promise{};
+        throw utils::broken_promise{};
       }
       return std::move(this->coro.promise()).result();
     }

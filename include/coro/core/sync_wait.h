@@ -3,32 +3,16 @@
 
 #include <concepts>
 #include <coroutine>
-#include <type_traits>
 #include <utility>
 
-#include "coro/defs.h"
 #include "coro/type_traits.h"
 #include "coro/utils/coro_holder.h"
-#include "coro/utils/coro_result.h"
+#include "coro/utils/return_value_or_void.h"
 #include "sync_event.h"
 
 namespace coro {
 
 namespace _sync_wait_task {
-
-template <typename T, bool nothrow>
-struct return_void {
-  struct type : utils::result<T, nothrow>::type {
-    void return_void() noexcept { CORO_ASSERT(false); }
-  };
-};
-
-template <bool nothrow>
-struct return_void<void, nothrow> {
-  struct type : utils::result<void, nothrow>::type {
-    void return_void() noexcept { this->set_value(); }
-  };
-};
 
 template <typename T, typename Derived>
 class promise_base;
@@ -66,7 +50,7 @@ class promise_base {
 
 template <typename T, bool nothrow>
 class promise final : public promise_base<T, promise<T, nothrow>>,
-                      public return_void<T, nothrow>::type {
+                      public utils::return_void<T, nothrow> {
  public:
   template <typename Value = T>
     requires std::convertible_to<Value, T> && std::constructible_from<T, Value>
@@ -77,7 +61,7 @@ class promise final : public promise_base<T, promise<T, nothrow>>,
 template <bool nothrow>
 class promise<void, nothrow> final
     : public promise_base<void, promise<void, nothrow>>,
-      public return_void<void, nothrow>::type {};
+      public utils::return_void<void, nothrow> {};
 
 template <typename T, bool nothrow>
 struct sync_wait_task final {
