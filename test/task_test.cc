@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "coro/coro.h"
+#include "coro/utils/broken_promise.h"
 
 namespace {
 
@@ -94,7 +95,7 @@ TYPED_TEST(TaskContractTest,
 
   coro::sync_wait([&]() -> void_task {
     void_task t;
-    EXPECT_THROW(co_await t, coro::_task::broken_promise);
+    EXPECT_THROW(co_await t, coro::utils::broken_promise);
   }());
 }
 

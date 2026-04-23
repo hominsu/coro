@@ -3,42 +3,15 @@
 
 #include <concepts>
 #include <coroutine>
-#include <stdexcept>
-#include <type_traits>
 #include <utility>
 
 #include "coro/type_traits.h"
 #include "coro/utils/coro_holder.h"
-#include "coro/utils/coro_result.h"
+#include "coro/utils/return_value_or_void.h"
 
 namespace coro {
 
 namespace _task {
-
-class broken_promise final : public std::logic_error {
- public:
-  broken_promise() : std::logic_error("broken promise") {}
-};
-
-template <typename T, bool nothrow>
-struct return_value_or_void {
-  struct type : utils::result<T, nothrow>::type {
-    template <typename Value = T>
-      requires std::convertible_to<Value, T> &&
-               std::constructible_from<T, Value>
-    void return_value(Value &&value) noexcept(
-        std::is_nothrow_constructible_v<T, Value>) {
-      this->set_value(std::forward<Value>(value));
-    }
-  };
-};
-
-template <bool nothrow>
-struct return_value_or_void<void, nothrow> {
-  struct type : utils::result<void, nothrow>::type {
-    void return_void() noexcept { this->set_value(); }
-  };
-};
 
 template <typename T>
 class promise_base;
@@ -80,7 +53,8 @@ struct task final {
 };
 
 template <typename T, bool nothrow>
-struct promise final : promise_base<T>, return_value_or_void<T, nothrow>::type {
+struct promise final : promise_base<T>,
+                       utils::return_value_or_void<T, nothrow> {
   using task = task<T, nothrow>::type;
 
   task get_return_object() noexcept;

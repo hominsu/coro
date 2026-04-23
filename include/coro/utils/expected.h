@@ -8,14 +8,14 @@
 
 namespace coro::utils {
 
-template <typename T>
+template <typename T, bool aligned = false>
 struct expected {
   enum class result_type { empty, value, exception };
 
   result_type type{result_type::empty};
   union {
-    slot<T> value;
-    slot<std::exception_ptr> exception_ptr;
+    slot<T, aligned> value;
+    slot<std::exception_ptr, aligned> exception_ptr;
   };
 
   expected() noexcept {}

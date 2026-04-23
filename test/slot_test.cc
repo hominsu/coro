@@ -8,6 +8,29 @@
 
 namespace {
 
+struct DefaultSlotFlavor {
+  static constexpr bool aligned = false;
+};
+
+struct AlignedSlotFlavor {
+  static constexpr bool aligned = true;
+};
+
+template <typename T, typename Flavor>
+using slot_t = coro::utils::slot<T, Flavor::aligned>;
+
+template <typename T>
+using default_slot_t = slot_t<T, DefaultSlotFlavor>;
+
+template <typename T>
+using aligned_slot_t = slot_t<T, AlignedSlotFlavor>;
+
+template <typename Flavor>
+class SlotContractTest : public testing::Test {};
+
+using SlotFlavors = testing::Types<DefaultSlotFlavor, AlignedSlotFlavor>;
+TYPED_TEST_SUITE(SlotContractTest, SlotFlavors);
+
 struct ref_qualifier_probe {};
 
 struct tracked_value {
@@ -76,29 +99,33 @@ struct throwing_construct {
   ~throwing_construct() { ++destruction_count; }
 };
 
+template <typename Flavor>
 union tracked_slot_storage {
-  coro::utils::slot<tracked_value> value;
+  slot_t<tracked_value, Flavor> value;
 
   tracked_slot_storage() noexcept {}
   ~tracked_slot_storage() noexcept {}
 };
 
+template <typename Flavor>
 union immovable_slot_storage {
-  coro::utils::slot<immovable_value> value;
+  slot_t<immovable_value, Flavor> value;
 
   immovable_slot_storage() noexcept {}
   ~immovable_slot_storage() noexcept {}
 };
 
+template <typename Flavor>
 union throwing_slot_storage {
-  coro::utils::slot<throwing_construct> value;
+  slot_t<throwing_construct, Flavor> value;
 
   throwing_slot_storage() noexcept {}
   ~throwing_slot_storage() noexcept {}
 };
 
+template <typename Flavor>
 union void_slot_storage {
-  coro::utils::slot<void> value;
+  slot_t<void, Flavor> value;
 
   void_slot_storage() noexcept {}
   ~void_slot_storage() noexcept {}
@@ -119,47 +146,54 @@ struct throwing_default_construct {
 
 static_assert(
     std::is_same_v<
-        decltype(std::declval<coro::utils::slot<ref_qualifier_probe>&>().get()),
+        decltype(std::declval<default_slot_t<ref_qualifier_probe>&>().get()),
         ref_qualifier_probe&>);
-static_assert(std::is_same_v<
-              decltype(std::declval<coro::utils::slot<ref_qualifier_probe>&&>()
-                           .get()),
-              ref_qualifier_probe&&>);
 static_assert(
     std::is_same_v<
-        decltype(std::declval<const coro::utils::slot<ref_qualifier_probe>&>()
+        decltype(std::declval<default_slot_t<ref_qualifier_probe>&&>().get()),
+        ref_qualifier_probe&&>);
+static_assert(
+    std::is_same_v<
+        decltype(std::declval<const default_slot_t<ref_qualifier_probe>&>()
                      .get()),
         const ref_qualifier_probe&>);
 static_assert(
     std::is_same_v<
-        decltype(std::declval<const coro::utils::slot<ref_qualifier_probe>&&>()
+        decltype(std::declval<const default_slot_t<ref_qualifier_probe>&&>()
                      .get()),
         const ref_qualifier_probe&&>);
-static_assert(std::is_same_v<decltype(std::declval<coro::utils::slot<int>&>()
+static_assert(std::is_same_v<decltype(std::declval<default_slot_t<int>&>()
                                           .construct_with(&make_int)),
                              int&>);
-static_assert(std::is_same_v<decltype(std::declval<coro::utils::slot<int&>&>()
+static_assert(std::is_same_v<decltype(std::declval<default_slot_t<int&>&>()
                                           .construct_with(&make_int_lvalue)),
                              int&>);
-static_assert(std::is_same_v<decltype(std::declval<coro::utils::slot<int&&>&>()
+static_assert(std::is_same_v<decltype(std::declval<default_slot_t<int&&>&>()
                                           .construct_with(&make_int_rvalue)),
                              int&&>);
-static_assert(std::is_same_v<decltype(std::declval<coro::utils::slot<void>&>()
+static_assert(std::is_same_v<decltype(std::declval<default_slot_t<void>&>()
                                           .construct_with(&make_void)),
                              void>);
-static_assert(noexcept(std::declval<coro::utils::slot<int>&>().construct(1)));
+static_assert(noexcept(std::declval<default_slot_t<int>&>().construct(1)));
+static_assert(!noexcept(
+    std::declval<default_slot_t<throwing_default_construct>&>().construct()));
 static_assert(
-    !noexcept(std::declval<coro::utils::slot<throwing_default_construct>&>()
-                  .construct()));
-static_assert(noexcept(
-    std::declval<coro::utils::slot<int>&>().construct_with(&make_int)));
-static_assert(!noexcept(std::declval<coro::utils::slot<int>&>().construct_with(
-    &make_int_throwing)));
+    noexcept(std::declval<default_slot_t<int>&>().construct_with(&make_int)));
+static_assert(!noexcept(
+    std::declval<default_slot_t<int>&>().construct_with(&make_int_throwing)));
+static_assert(
+    std::is_same_v<
+        decltype(std::declval<aligned_slot_t<ref_qualifier_probe>&>().get()),
+        decltype(std::declval<default_slot_t<ref_qualifier_probe>&>().get())>);
+static_assert(std::is_same_v<decltype(std::declval<aligned_slot_t<int>&>()
+                                          .construct_with(&make_int)),
+                             decltype(std::declval<default_slot_t<int>&>()
+                                          .construct_with(&make_int))>);
 
-TEST(SlotTest, ValueConstructGetAndDestruct) {
+TYPED_TEST(SlotContractTest, ValueConstructGetAndDestruct) {
   tracked_value::reset_counts();
 
-  coro::utils::slot<tracked_value> slot;
+  slot_t<tracked_value, TypeParam> slot;
 
   auto& value = slot.construct(7);
 
@@ -175,10 +209,10 @@ TEST(SlotTest, ValueConstructGetAndDestruct) {
   EXPECT_EQ(tracked_value::active_count(), 0);
 }
 
-TEST(SlotTest, ValueConstructWithUsesCopyElision) {
+TYPED_TEST(SlotContractTest, ValueConstructWithUsesCopyElision) {
   immovable_value::reset_counts();
 
-  coro::utils::slot<immovable_value> slot;
+  slot_t<immovable_value, TypeParam> slot;
   int factory_call_count = 0;
 
   const auto& value = slot.construct_with([&]() noexcept -> immovable_value {
@@ -196,11 +230,11 @@ TEST(SlotTest, ValueConstructWithUsesCopyElision) {
   EXPECT_EQ(immovable_value::destruction_count, 1);
 }
 
-TEST(SlotTest, LvalueReferenceSlotAliasesOriginalObject) {
+TYPED_TEST(SlotContractTest, LvalueReferenceSlotAliasesOriginalObject) {
   int first = 11;
   int second = 29;
 
-  coro::utils::slot<int&> slot;
+  slot_t<int&, TypeParam> slot;
 
   auto& constructed = slot.construct(first);
   EXPECT_EQ(&constructed, &first);
@@ -216,11 +250,11 @@ TEST(SlotTest, LvalueReferenceSlotAliasesOriginalObject) {
   slot.destruct();
 }
 
-TEST(SlotTest, RvalueReferenceSlotAliasesOriginalObject) {
+TYPED_TEST(SlotContractTest, RvalueReferenceSlotAliasesOriginalObject) {
   int first = 13;
   int second = 31;
 
-  coro::utils::slot<int&&> slot;
+  slot_t<int&&, TypeParam> slot;
 
   int&& constructed = slot.construct(std::move(first));
   EXPECT_EQ(&constructed, &first);
@@ -240,8 +274,8 @@ TEST(SlotTest, RvalueReferenceSlotAliasesOriginalObject) {
   slot.destruct();
 }
 
-TEST(SlotTest, VoidAndConstVoidSlotsAreUsable) {
-  coro::utils::slot<void> void_slot;
+TYPED_TEST(SlotContractTest, VoidAndConstVoidSlotsAreUsable) {
+  slot_t<void, TypeParam> void_slot;
   bool void_callback_called = false;
 
   void_slot.construct();
@@ -251,7 +285,7 @@ TEST(SlotTest, VoidAndConstVoidSlotsAreUsable) {
 
   EXPECT_TRUE(void_callback_called);
 
-  coro::utils::slot<const void> const_void_slot;
+  slot_t<const void, TypeParam> const_void_slot;
   bool const_void_callback_called = false;
 
   const_void_slot.construct();
@@ -263,10 +297,11 @@ TEST(SlotTest, VoidAndConstVoidSlotsAreUsable) {
   EXPECT_TRUE(const_void_callback_called);
 }
 
-TEST(SlotTest, SlotEmplaceAndDestroyManageLifetimeInUnionStorage) {
+TYPED_TEST(SlotContractTest,
+           SlotEmplaceAndDestroyManageLifetimeInUnionStorage) {
   tracked_value::reset_counts();
 
-  tracked_slot_storage storage{};
+  tracked_slot_storage<TypeParam> storage{};
 
   auto& value = coro::utils::slot_emplace(storage.value, 5);
 
@@ -282,10 +317,11 @@ TEST(SlotTest, SlotEmplaceAndDestroyManageLifetimeInUnionStorage) {
   EXPECT_EQ(tracked_value::active_count(), 0);
 }
 
-TEST(SlotTest, SlotEmplaceWithConstructsImmovableValueInUnionStorage) {
+TYPED_TEST(SlotContractTest,
+           SlotEmplaceWithConstructsImmovableValueInUnionStorage) {
   immovable_value::reset_counts();
 
-  immovable_slot_storage storage{};
+  immovable_slot_storage<TypeParam> storage{};
   int factory_call_count = 0;
 
   auto& value = coro::utils::slot_emplace_with(
@@ -305,17 +341,17 @@ TEST(SlotTest, SlotEmplaceWithConstructsImmovableValueInUnionStorage) {
   EXPECT_EQ(immovable_value::destruction_count, 1);
 }
 
-TEST(SlotTest, VoidSlotEmplaceAndDestroyAreNoOps) {
-  void_slot_storage storage{};
+TYPED_TEST(SlotContractTest, VoidSlotEmplaceAndDestroyAreNoOps) {
+  void_slot_storage<TypeParam> storage{};
 
   coro::utils::slot_emplace(storage.value);
   coro::utils::slot_destroy(storage.value);
 }
 
-TEST(SlotTest, SlotEmplacePropagatesConstructorException) {
+TYPED_TEST(SlotContractTest, SlotEmplacePropagatesConstructorException) {
   throwing_construct::reset_counts();
 
-  throwing_slot_storage storage{};
+  throwing_slot_storage<TypeParam> storage{};
 
   EXPECT_THROW(static_cast<void>(coro::utils::slot_emplace(storage.value)),
                std::runtime_error);
@@ -323,10 +359,10 @@ TEST(SlotTest, SlotEmplacePropagatesConstructorException) {
   EXPECT_EQ(throwing_construct::destruction_count, 0);
 }
 
-TEST(SlotTest, SlotEmplaceWithPropagatesFactoryException) {
+TYPED_TEST(SlotContractTest, SlotEmplaceWithPropagatesFactoryException) {
   throwing_construct::reset_counts();
 
-  throwing_slot_storage storage{};
+  throwing_slot_storage<TypeParam> storage{};
   int factory_call_count = 0;
 
   EXPECT_THROW(static_cast<void>(coro::utils::slot_emplace_with(

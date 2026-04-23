@@ -9,10 +9,10 @@
 
 namespace coro::utils {
 
-template <typename T, bool nothrow>
+template <typename T, bool nothrow, bool aligned = false>
 struct result {
   struct type {
-    using value_type = std::conditional_t<nothrow, payload<T>, expected<T>>;
+    using value_type = std::conditional_t<nothrow, payload<T, aligned>, expected<T, aligned>>;
     using result_type = value_type::result_type;
 
     value_type res;

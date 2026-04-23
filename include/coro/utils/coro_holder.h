@@ -24,13 +24,14 @@ class coro_holder {
   coro_holder(const coro_holder &) = delete;
   coro_holder &operator=(const coro_holder &) = delete;
 
-  coro_holder(coro_holder &&rhs) noexcept : coro(std::exchange(rhs.coro, {})) {}
+  coro_holder(coro_holder &&rhs) noexcept
+      : coro(std::exchange(rhs.coro, nullptr)) {}
   coro_holder &operator=(coro_holder &&rhs) noexcept {
     if (this != std::addressof(rhs)) {
       if (coro) {
         coro.destroy();
       }
-      coro = std::exchange(rhs.coro, {});
+      coro = std::exchange(rhs.coro, nullptr);
     }
     return *this;
   }
