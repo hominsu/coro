@@ -1,5 +1,5 @@
-#ifndef CORO_CORE_SYNC_MANUAL_RESET_EVENT_H
-#define CORO_CORE_SYNC_MANUAL_RESET_EVENT_H
+#ifndef CORO_CORE_SYNC_EVENT_H
+#define CORO_CORE_SYNC_EVENT_H
 
 #include <condition_variable>
 #include <mutex>
@@ -35,4 +35,4 @@ class sync_manual_reset_event {
 
 }  // namespace coro
 
-#endif  // CORO_CORE_SYNC_MANUAL_RESET_EVENT_H
+#endif  // CORO_CORE_SYNC_EVENT_H

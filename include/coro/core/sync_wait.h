@@ -10,7 +10,7 @@
 #include "coro/type_traits.h"
 #include "coro/utils/coro_holder.h"
 #include "coro/utils/coro_result.h"
-#include "sync_manual_reset_event.h"
+#include "sync_event.h"
 
 namespace coro {
 
