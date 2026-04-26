@@ -70,10 +70,6 @@ template <typename T, bool nothrow>
 class shared_task<T, nothrow>::type final {
   struct awaiter_base;
 
-  template <typename U>
-  friend bool operator==(const shared_task<U, nothrow>::type&,
-                         const shared_task<U, nothrow>::type&) noexcept;
-
  public:
   using promise_type = promise<T, nothrow>;
   using value_type = T;
@@ -96,30 +92,16 @@ class shared_task<T, nothrow>::type final {
 
   auto operator co_await() const;
 
+  friend bool operator==(const type& lhs, const type& rhs) noexcept { return lhs.coro_ == rhs.coro_; }
+  friend bool operator!=(const type& lhs, const type& rhs) noexcept { return !(lhs == rhs) }
+  friend void swap(type& a, type& b) noexcept { a.swap(b); }
+
  private:
   void destroy() noexcept;
 
  private:
   std::coroutine_handle<promise_type> coro_;
 };
-
-template <typename T, bool nothrow>
-bool operator==(const typename shared_task<T, nothrow>::type& lhs,
-                const typename shared_task<T, nothrow>::type& rhs) noexcept {
-  return lhs.coro_ == rhs.coro_;
-}
-
-template <typename T, bool nothrow>
-bool operator!=(const typename shared_task<T, nothrow>::type& lhs,
-                const typename shared_task<T, nothrow>::type& rhs) noexcept {
-  return !(lhs == rhs);
-}
-
-template <typename T, bool nothrow>
-void swap(typename shared_task<T, nothrow>::type& a,
-          typename shared_task<T, nothrow>::type& b) noexcept {
-  a.swap(b);
-}
 
 }  // namespace _shared_task
 
