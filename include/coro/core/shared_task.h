@@ -92,8 +92,12 @@ class shared_task<T, nothrow>::type final {
 
   auto operator co_await() const;
 
-  friend bool operator==(const type& lhs, const type& rhs) noexcept { return lhs.coro_ == rhs.coro_; }
-  friend bool operator!=(const type& lhs, const type& rhs) noexcept { return !(lhs == rhs) }
+  friend bool operator==(const type& lhs, const type& rhs) noexcept {
+    return lhs.coro_ == rhs.coro_;
+  }
+  friend bool operator!=(const type& lhs, const type& rhs) noexcept {
+    return !(lhs == rhs);
+  }
   friend void swap(type& a, type& b) noexcept { a.swap(b); }
 
  private:
