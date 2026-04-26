@@ -11,9 +11,9 @@
 
 namespace coro::_shared_task {
 
-struct waiter {
+struct waiter_node {
   std::coroutine_handle<> continuation{nullptr};
-  waiter* next{nullptr};
+  waiter_node* next{nullptr};
 };
 
 template <typename T>
@@ -26,9 +26,9 @@ CORO_FUNC void final_awaiter<T>::await_suspend(
   void* waiters =
       promise.waiters_.exchange(value_ready, std::memory_order_acq_rel);
   if (waiters != nullptr) {
-    auto const* w = static_cast<waiter*>(waiters);
+    auto const* w = static_cast<waiter_node*>(waiters);
     do {
-      waiter const* next = w->next;
+      waiter_node const* next = w->next;
       w->continuation.resume();
       w = next;
     } while (w != nullptr);
@@ -52,14 +52,14 @@ CORO_FUNC bool promise_base<T>::try_detach() noexcept {
 }
 
 template <typename T>
-CORO_INLINE bool promise_base<T>::try_await(waiter* waiter,
+CORO_INLINE bool promise_base<T>::try_await(waiter_node* waiter,
                                             std::coroutine_handle<> h) {
   void const* const value_ready = this;
   void const* const not_started = &waiters_;
-  constexpr void* const started_no_waiters = nullptr;
 
   void* old_waiters = waiters_.load(std::memory_order_acquire);
-  if (old_waiters == not_started &&
+  if (constexpr void* const started_no_waiters = nullptr;
+      old_waiters == not_started &&
       waiters_.compare_exchange_strong(old_waiters, started_no_waiters,
                                        std::memory_order_relaxed)) {
     h.resume();
@@ -71,7 +71,7 @@ CORO_INLINE bool promise_base<T>::try_await(waiter* waiter,
       return false;
     }
 
-    waiter->next = static_cast<struct waiter*>(old_waiters);
+    waiter->next = static_cast<waiter_node*>(old_waiters);
   } while (!waiters_.compare_exchange_weak(old_waiters, waiter,
                                            std::memory_order_release,
                                            std::memory_order_acquire));
@@ -88,7 +88,7 @@ promise<T, nothrow>::get_return_object() noexcept {
 template <typename T, bool nothrow>
 struct shared_task<T, nothrow>::type::awaiter_base {
   std::coroutine_handle<promise_type> coro;
-  waiter waiter;
+  waiter_node waiter;
 
   explicit awaiter_base(std::coroutine_handle<promise_type> h) noexcept
       : coro(h) {}

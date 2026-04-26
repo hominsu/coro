@@ -13,7 +13,7 @@ namespace coro {
 
 namespace _shared_task {
 
-struct waiter;
+struct waiter_node;
 
 template <typename T>
 class promise_base;
@@ -40,7 +40,7 @@ class promise_base {
   bool is_ready() const noexcept;
   void add_ref() noexcept;
   bool try_detach() noexcept;
-  bool try_await(waiter* waiter, std::coroutine_handle<> h);
+  bool try_await(waiter_node* waiter, std::coroutine_handle<> h);
 
  private:
   std::atomic<std::uint32_t> ref_cnt_;
