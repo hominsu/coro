@@ -18,7 +18,7 @@ struct waiter {
 
 template <typename T>
 template <std::derived_from<promise_base<T>> Promise>
-void final_awaiter<T>::await_suspend(
+CORO_FUNC void final_awaiter<T>::await_suspend(
     std::coroutine_handle<Promise> coro) noexcept {
   promise_base<T>& promise = coro.promise();
   void* const value_ready = &promise;  // indicates value is ready
@@ -104,11 +104,11 @@ struct shared_task<T, nothrow>::type::awaiter_base {
 };
 
 template <typename T, bool nothrow>
-shared_task<T, nothrow>::type::type(type&& rhs) noexcept
+CORO_FUNC shared_task<T, nothrow>::type::type(type&& rhs) noexcept
     : coro_(std::exchange(rhs.coro_, nullptr)) {}
 
 template <typename T, bool nothrow>
-shared_task<T, nothrow>::type::type(const type& lhs) noexcept
+CORO_FUNC shared_task<T, nothrow>::type::type(const type& lhs) noexcept
     : coro_(lhs.coro_) {
   if (coro_) {
     coro_.promise().add_ref();
@@ -116,8 +116,8 @@ shared_task<T, nothrow>::type::type(const type& lhs) noexcept
 }
 
 template <typename T, bool nothrow>
-shared_task<T, nothrow>::type& shared_task<T, nothrow>::type::operator=(
-    type&& rhs) noexcept {
+CORO_FUNC shared_task<T, nothrow>::type&
+shared_task<T, nothrow>::type::operator=(type&& rhs) noexcept {
   if (this != std::addressof(rhs)) {
     if (coro_) {
       destroy();
@@ -129,8 +129,8 @@ shared_task<T, nothrow>::type& shared_task<T, nothrow>::type::operator=(
 }
 
 template <typename T, bool nothrow>
-shared_task<T, nothrow>::type& shared_task<T, nothrow>::type::operator=(
-    const type& lhs) noexcept {
+CORO_FUNC shared_task<T, nothrow>::type&
+shared_task<T, nothrow>::type::operator=(const type& lhs) noexcept {
   if (this != std::addressof(lhs)) {
     if (coro_ != lhs.coro_) {
       if (coro_) {
@@ -147,7 +147,7 @@ shared_task<T, nothrow>::type& shared_task<T, nothrow>::type::operator=(
 }
 
 template <typename T, bool nothrow>
-void shared_task<T, nothrow>::type::swap(type& lhs) noexcept {
+CORO_FUNC void shared_task<T, nothrow>::type::swap(type& lhs) noexcept {
   std::swap(coro_, lhs.coro_);
 }
 

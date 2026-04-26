@@ -12,7 +12,7 @@
 
 namespace coro::utils {
 
-template <typename T, bool aligned>
+template <typename T, bool aligned = false>
 class slot;
 
 template <typename T>
