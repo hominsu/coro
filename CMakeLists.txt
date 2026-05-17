@@ -34,10 +34,11 @@ if (${PROJECT_NAME_UPPER}_BUILD_EXAMPLES OR ${PROJECT_NAME_UPPER}_BUILD_BENCHMAR
 
     if (${PROJECT_NAME_UPPER}_BUILD_TESTS OR ${PROJECT_NAME_UPPER}_BUILD_BENCHMARKS)
         add_subdirectory(third_party)
-        if (${PROJECT_NAME_UPPER}_BUILD_TESTS)
-            enable_testing()
-            add_subdirectory(test)
-        endif ()
+    endif ()
+
+    if (${PROJECT_NAME_UPPER}_BUILD_TESTS)
+        enable_testing()
+        add_subdirectory(test)
     endif ()
 
     add_subdirectory(example)

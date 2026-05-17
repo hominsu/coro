@@ -1,10 +1,13 @@
 .vs
+.zed
 .idea
 .cache
 out
 x64
 build
 cmake-build-*/
+
+**/*.clangd
 
 **/*.sln
 **/*.vcxproj
