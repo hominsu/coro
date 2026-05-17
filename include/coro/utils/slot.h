@@ -70,8 +70,12 @@ class slot<T, true> {
   const T&& get() const&& noexcept { return static_cast<const T&&>(*ptr()); }
 
  private:
-  T* ptr() noexcept { return std::launder(reinterpret_cast<T*>(storage_.data)); }
-  const T* ptr() const noexcept { return std::launder(reinterpret_cast<const T*>(storage_.data)); }
+  T* ptr() noexcept {
+    return std::launder(reinterpret_cast<T*>(storage_.data));
+  }
+  const T* ptr() const noexcept {
+    return std::launder(reinterpret_cast<const T*>(storage_.data));
+  }
 
   aligned_storage_for_t<T> storage_;
 };

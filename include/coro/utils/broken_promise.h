@@ -6,7 +6,7 @@
 namespace coro::utils {
 
 class broken_promise final : public std::logic_error {
-public:
+ public:
   broken_promise() : std::logic_error("broken promise") {}
 };
 

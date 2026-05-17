@@ -23,7 +23,8 @@ struct final_awaiter {
   constexpr bool await_ready() const noexcept { return false; }
   constexpr void await_resume() const noexcept {}
 
-  template <std::derived_from<promise_base<T>> Promise>
+  template <typename Promise>
+    requires std::derived_from<Promise, promise_base<T>>
   void await_suspend(std::coroutine_handle<Promise> coro) noexcept;
 };
 

@@ -24,42 +24,42 @@ class indestructible final {
   template <typename U = T>
     requires(std::constructible_from<T, U &&> &&
              !std::same_as<std::remove_cvref_t<U>, indestructible>)
-  explicit(!std::convertible_to<U &&, T>) constexpr indestructible(
-      U &&u) noexcept(std::is_nothrow_constructible_v<T, U &&>) {
+  explicit(!std::convertible_to<U&&, T>) constexpr indestructible(
+      U&& u) noexcept(std::is_nothrow_constructible_v<T, U&&>) {
     std::construct_at(get(), std::forward<U>(u));
   }
 
   template <typename... Args>
-    requires std::constructible_from<T, Args &&...>
-  explicit constexpr indestructible(Args &&...args) noexcept(
-      std::is_nothrow_constructible_v<T, Args &&...>) {
+    requires std::constructible_from<T, Args&&...>
+  explicit constexpr indestructible(Args&&... args) noexcept(
+      std::is_nothrow_constructible_v<T, Args&&...>) {
     std::construct_at(get(), std::forward<Args>(args)...);
   }
 
   template <typename U, typename... Args>
-    requires std::constructible_from<T, std::initializer_list<U> &, Args &&...>
+    requires std::constructible_from<T, std::initializer_list<U>&, Args&&...>
   explicit constexpr indestructible(
       std::initializer_list<U> il,
-      Args &&...args) noexcept(std::
+      Args&&... args) noexcept(std::
                                    is_nothrow_constructible_v<
-                                       T, std::initializer_list<U> &,
-                                       Args &&...>) {
+                                       T, std::initializer_list<U>&,
+                                       Args&&...>) {
     std::construct_at(get(), il, std::forward<Args>(args)...);
   }
 
-  indestructible(indestructible const &) = delete;
-  indestructible &operator=(indestructible const &) = delete;
+  indestructible(indestructible const&) = delete;
+  indestructible& operator=(indestructible const&) = delete;
 
-  constexpr T *get() noexcept { return reinterpret_cast<T *>(storage_.data); }
-  constexpr T const *get() const noexcept {
-    return reinterpret_cast<T const *>(storage_.data);
+  constexpr T* get() noexcept { return reinterpret_cast<T*>(storage_.data); }
+  constexpr T const* get() const noexcept {
+    return reinterpret_cast<T const*>(storage_.data);
   }
 
-  constexpr T &operator*() noexcept { return *get(); }
-  constexpr T const &operator*() const noexcept { return *get(); }
+  constexpr T& operator*() noexcept { return *get(); }
+  constexpr T const& operator*() const noexcept { return *get(); }
 
-  constexpr T *operator->() noexcept { return get(); }
-  constexpr T const *operator->() const noexcept { return get(); }
+  constexpr T* operator->() noexcept { return get(); }
+  constexpr T const* operator->() const noexcept { return get(); }
 
  private:
   aligned_storage_for_t<T> storage_;

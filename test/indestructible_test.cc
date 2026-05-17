@@ -79,18 +79,19 @@ struct explicitly_move_constructible {
 };
 
 static_assert(std::constructible_from<indestructible<int>, int>);
-static_assert(std::constructible_from<
-              indestructible<lvalue_ref_and_move_probe>, int&,
-              std::unique_ptr<int>>);
-static_assert(std::constructible_from<
-              indestructible<initializer_list_probe>,
-              std::initializer_list<int>, int&, std::unique_ptr<int>>);
-static_assert(std::constructible_from<indestructible<initializer_list_constructible>,
-                                      std::initializer_list<int>>);
-static_assert(std::constructible_from<indestructible<initializer_list_constructible>,
-                                      std::initializer_list<double>, double>);
-static_assert(std::is_nothrow_constructible_v<indestructible<no_default_ctor>,
-                                              int>);
+static_assert(std::constructible_from<indestructible<lvalue_ref_and_move_probe>,
+                                      int&, std::unique_ptr<int>>);
+static_assert(std::constructible_from<indestructible<initializer_list_probe>,
+                                      std::initializer_list<int>, int&,
+                                      std::unique_ptr<int>>);
+static_assert(
+    std::constructible_from<indestructible<initializer_list_constructible>,
+                            std::initializer_list<int>>);
+static_assert(
+    std::constructible_from<indestructible<initializer_list_constructible>,
+                            std::initializer_list<double>, double>);
+static_assert(
+    std::is_nothrow_constructible_v<indestructible<no_default_ctor>, int>);
 static_assert(!std::is_nothrow_constructible_v<indestructible<no_default_ctor>,
                                                std::string>);
 
@@ -124,9 +125,10 @@ TEST(IndestructibleTest, DefaultConstructionOfMapStartsEmpty) {
 
 TEST(IndestructibleTest, DefaultConstructorAvailabilityMatchesContainedType) {
   EXPECT_TRUE((std::is_default_constructible_v<indestructible<int>>));
-  EXPECT_FALSE((std::is_default_constructible_v<indestructible<no_default_ctor>>));
-  EXPECT_FALSE((std::constructible_from<indestructible<no_default_ctor>,
-                                        std::string>));
+  EXPECT_FALSE(
+      (std::is_default_constructible_v<indestructible<no_default_ctor>>));
+  EXPECT_FALSE(
+      (std::constructible_from<indestructible<no_default_ctor>, std::string>));
   EXPECT_TRUE((std::constructible_from<indestructible<no_default_ctor>, int>));
 }
 
@@ -151,15 +153,15 @@ TEST(IndestructibleTest,
   EXPECT_FALSE(
       (std::is_convertible_v<explicitly_move_constructible,
                              indestructible<explicitly_move_constructible>>));
-  EXPECT_TRUE(
-      (std::is_convertible_v<std::map<int, int>, indestructible<std::map<int, int>>>));
+  EXPECT_TRUE((std::is_convertible_v<std::map<int, int>,
+                                     indestructible<std::map<int, int>>>));
 }
 
 TEST(IndestructibleTest, VariadicConstructorPreservesReferenceCategories) {
   int number = 11;
 
-  indestructible<lvalue_ref_and_move_probe> value{
-      number, std::make_unique<int>(23)};
+  indestructible<lvalue_ref_and_move_probe> value{number,
+                                                  std::make_unique<int>(23)};
 
   EXPECT_EQ(value->reference, &number);
   ASSERT_NE(value->payload, nullptr);

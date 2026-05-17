@@ -21,7 +21,8 @@ struct final_awaiter {
   constexpr bool await_ready() const noexcept { return false; }
   constexpr void await_resume() const noexcept {}
 
-  template <std::derived_from<promise_base<T>> Promise>
+  template <typename Promise>
+    requires std::derived_from<Promise, promise_base<T>>
   std::coroutine_handle<> await_suspend(
       std::coroutine_handle<Promise> coro) const noexcept;
 };
@@ -33,10 +34,10 @@ class promise_base {
  public:
   promise_base() noexcept = default;
 
-  promise_base(const promise_base &) = delete;
-  promise_base(promise_base &&) = delete;
-  promise_base &operator=(const promise_base &) = delete;
-  promise_base &operator=(promise_base &&) = delete;
+  promise_base(const promise_base&) = delete;
+  promise_base(promise_base&&) = delete;
+  promise_base& operator=(const promise_base&) = delete;
+  promise_base& operator=(promise_base&&) = delete;
 
   constexpr std::suspend_always initial_suspend() const noexcept { return {}; }
   constexpr final_awaiter<T> final_suspend() const noexcept { return {}; }
@@ -75,8 +76,8 @@ class task<T, nothrow>::type final
 
   [[nodiscard]] bool is_ready() const noexcept;
 
-  auto operator co_await() const &;
-  auto operator co_await() const &&;
+  auto operator co_await() const&;
+  auto operator co_await() const&&;
 
   std::coroutine_handle<promise_type> get_handle() noexcept;
 };

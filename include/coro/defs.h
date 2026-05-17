@@ -57,7 +57,8 @@ static constexpr std::size_t kCachelineSize =
 #define CORO_ERASE CORO_INLINE CORO_ATTR_VISIBILITY_HIDDEN
 #define CORO_ERASE_NOINLINE CORO_NOINLINE CORO_ATTR_VISIBILITY_HIDDEN
 
-#if defined(__GXX_RTTI) || defined(__cpp_rtti) || (defined(_MSC_VER) && defined(_CPPRTTI))
+#if defined(__GXX_RTTI) || defined(__cpp_rtti) || \
+    (defined(_MSC_VER) && defined(_CPPRTTI))
 #define CORO_HAS_RTTI 1
 #else
 #define CORO_HAS_RTTI 0

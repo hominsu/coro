@@ -60,7 +60,7 @@ when_all_ready_awaitable<std::tuple<Tasks...>>::type::start_all_tasks(
 template <typename Container>
   requires std::ranges::sized_range<Container>
 CORO_FUNC auto
-    when_all_ready_awaitable<Container>::type::operator co_await() & noexcept {
+when_all_ready_awaitable<Container>::type::operator co_await() & noexcept {
   struct awaiter : awaiter_base<value_type> {
     using awaiter_base<value_type>::awaiter_base;
 
@@ -73,7 +73,7 @@ CORO_FUNC auto
 template <typename Container>
   requires std::ranges::sized_range<Container>
 CORO_FUNC auto
-    when_all_ready_awaitable<Container>::type::operator co_await() && noexcept {
+when_all_ready_awaitable<Container>::type::operator co_await() && noexcept {
   struct awaiter : awaiter_base<value_type> {
     using awaiter_base<value_type>::awaiter_base;
 

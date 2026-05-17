@@ -7,7 +7,6 @@
 
 #include "coro/defs.h"
 #include "coro/utils/broken_promise.h"
-#include "shared_task.inl"
 
 namespace coro::_shared_task {
 
@@ -17,7 +16,8 @@ struct waiter_node {
 };
 
 template <typename T>
-template <std::derived_from<promise_base<T>> Promise>
+template <typename Promise>
+  requires std::derived_from<Promise, promise_base<T>>
 CORO_FUNC void final_awaiter<T>::await_suspend(
     std::coroutine_handle<Promise> coro) noexcept {
   promise_base<T>& promise = coro.promise();

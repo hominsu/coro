@@ -12,7 +12,8 @@ namespace coro::utils {
 template <typename T, bool nothrow, bool aligned = false>
 struct result {
   struct type {
-    using value_type = std::conditional_t<nothrow, payload<T, aligned>, expected<T, aligned>>;
+    using value_type =
+        std::conditional_t<nothrow, payload<T, aligned>, expected<T, aligned>>;
     using result_type = value_type::result_type;
 
     value_type res;
@@ -50,7 +51,7 @@ struct result {
     }
 
     template <typename... Args>
-    void set_value(Args &&...args) noexcept(
+    void set_value(Args&&... args) noexcept(
         nothrow || std::is_nothrow_constructible_v<T, Args...>) {
       res.reset();
       utils::slot_emplace(res.value, std::forward<Args>(args)...);

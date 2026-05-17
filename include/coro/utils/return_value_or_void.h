@@ -31,7 +31,7 @@ struct return_value_or_void {
     template <typename Value = T>
       requires std::convertible_to<Value, T> &&
                std::constructible_from<T, Value>
-    void return_value(Value &&value) noexcept(
+    void return_value(Value&& value) noexcept(
         std::is_nothrow_constructible_v<T, Value>) {
       this->set_value(std::forward<Value>(value));
     }
@@ -48,7 +48,8 @@ struct return_value_or_void<void, nothrow, aligned> {
 }  // namespace _return_value_or_void
 
 template <typename T, bool nothrow, bool aligned = false>
-using return_void = _return_value_or_void::return_void<T, nothrow, aligned>::type;
+using return_void =
+    _return_value_or_void::return_void<T, nothrow, aligned>::type;
 
 template <typename T, bool nothrow, bool aligned = false>
 using return_value_or_void =

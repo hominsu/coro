@@ -11,7 +11,8 @@
 namespace coro::_task {
 
 template <typename T>
-template <std::derived_from<promise_base<T>> Promise>
+template <typename Promise>
+  requires std::derived_from<Promise, promise_base<T>>
 CORO_FUNC std::coroutine_handle<> final_awaiter<T>::await_suspend(
     std::coroutine_handle<Promise> coro) const noexcept {
   return coro.promise().continuation_;

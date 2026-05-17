@@ -13,11 +13,10 @@ class async_manual_reset_event {
   explicit async_manual_reset_event(const bool initially_set = false) noexcept
       : state_(initially_set ? this : nullptr) {}
 
-  async_manual_reset_event(const async_manual_reset_event &) = delete;
-  async_manual_reset_event(async_manual_reset_event &&) = delete;
-  async_manual_reset_event &operator=(const async_manual_reset_event &) =
-      delete;
-  async_manual_reset_event &operator=(async_manual_reset_event &&) = delete;
+  async_manual_reset_event(const async_manual_reset_event&) = delete;
+  async_manual_reset_event(async_manual_reset_event&&) = delete;
+  async_manual_reset_event& operator=(const async_manual_reset_event&) = delete;
+  async_manual_reset_event& operator=(async_manual_reset_event&&) = delete;
 
   bool is_set() const noexcept;
 
@@ -27,7 +26,7 @@ class async_manual_reset_event {
   void reset() noexcept;
 
  private:
-  mutable std::atomic<void *> state_;
+  mutable std::atomic<void*> state_;
 };
 
 }  // namespace coro

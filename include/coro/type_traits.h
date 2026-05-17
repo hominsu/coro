@@ -8,7 +8,7 @@
 namespace coro {
 
 template <typename T>
-concept is_awaitable = requires(T &&t) {
+concept is_awaitable = requires(T&& t) {
   { utils::get_awaiter(std::forward<T>(t)) };
 };
 

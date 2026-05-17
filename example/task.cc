@@ -26,7 +26,7 @@ coro::task<void> reuse_exception_task() {
   for (int i = 0; i < 2; ++i) {
     try {
       co_await t;
-    } catch (const std::exception &e) {
+    } catch (const std::exception& e) {
       std::printf("caught[%d]: %s\n", i, e.what());
     }
   }
