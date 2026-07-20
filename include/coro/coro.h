@@ -9,6 +9,7 @@
 #include "core/task.h"
 #include "core/transform.h"
 #include "core/when_all.h"
+#include "net/ip_addr.h"
 
 using coro::operator|;
 
