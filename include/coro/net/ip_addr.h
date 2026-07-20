@@ -36,39 +36,45 @@ class alignas(std::uint32_t) ip::v4 : octets<4> {
 
   using octets<4>::octets;
 
+ private:
+  template <std::size_t... I>
+  constexpr v4(std::uint32_t val, std::index_sequence<I...>) noexcept;
+
  public:
-  explicit constexpr v4(std::uint32_t val) noexcept
-      : v4(val, std::make_index_sequence<4>{}) {}
+  explicit constexpr v4(std::uint32_t val) noexcept;
+  explicit constexpr v4(std::uint8_t a, std::uint8_t b, std::uint8_t c,
+                        std::uint8_t d) noexcept;
+
+  static constexpr v4 unspecified() noexcept { return v4{}; }
+  static constexpr v4 localhost() noexcept { return v4{127, 0, 0, 1}; }
 
   constexpr bool is_unspecified() const noexcept;
   constexpr bool is_loopback() const noexcept;
   constexpr bool is_private() const noexcept;
 
   constexpr v6 to_ipv6_mapped() const noexcept;
-  constexpr std::string to_string() const noexcept;
-
-  static constexpr v4 unspecified() noexcept { return v4{}; }
-  static constexpr v4 localhost() noexcept { return v4{127, 0, 0, 1}; }
-
- private:
-  template <std::size_t... I>
-  constexpr v4(std::uint32_t val, std::index_sequence<I...>) noexcept
-      : octets{static_cast<std::uint8_t>(val >> ((3 - I) * 8))...} {};
+  constexpr std::string to_string() const;
 };
 
 class alignas(std::uint64_t) ip::v6 : octets<16> {
-  using octets<16>::octets;
+  friend struct std::formatter<v6>;
 
- public:
-  explicit constexpr v6(std::uint64_t high, std::uint64_t low) noexcept
-      : v6(high, low, std::make_index_sequence<16>{}) {}
+  using octets<16>::octets;
 
  private:
   template <std::size_t... I>
-  constexpr v6(std::uint64_t high, std::uint64_t low,
-               std::index_sequence<I...>) noexcept
-      : octets{static_cast<std::uint8_t>((I < 8 ? high : low) >>
-                                         ((7 - (I % 8)) * 8))...} {}
+  constexpr v6(const std::uint64_t (&words)[2],
+               std::index_sequence<I...>) noexcept;
+
+  template <std::size_t... I>
+  constexpr v6(const std::uint16_t (&words)[8],
+               std::index_sequence<I...>) noexcept;
+
+ public:
+  explicit constexpr v6(std::uint64_t high, std::uint64_t low) noexcept;
+  explicit constexpr v6(std::uint16_t a, std::uint16_t b, std::uint16_t c,
+                        std::uint16_t d, std::uint16_t e, std::uint16_t f,
+                        std::uint16_t g, std::uint16_t h) noexcept;
 };
 
 }  // namespace _ip
