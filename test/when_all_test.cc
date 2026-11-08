@@ -497,6 +497,30 @@ TEST(WhenAllTest, ConstRefPreservesConstAndResultIdentity) {
 }
 
 
+TYPED_TEST(WhenAllContractTest, ConstWrappersPreserveBorrowingAndConst) {
+  using task = TypeParam::template task_t<int>;
+  auto make = []() -> task { co_return 42; };
+  auto t = make();
+  const auto ct = make();
+  const auto ref = std::ref(t);
+  const auto cref = std::cref(ct);
+  static_assert(std::is_same_v<
+      coro::_when_all::when_all_input_t<decltype((ref))>, task&>);
+  static_assert(std::is_same_v<
+      coro::_when_all::when_all_input_t<decltype((cref))>, const task&>);
+
+  auto handle = t.get_handle();
+  auto all = coro::when_all_ready(ref, cref);
+  auto& tasks = coro::sync_wait(all);
+  EXPECT_EQ(&std::get<0>(tasks).result(), &coro::sync_wait(t));
+  EXPECT_EQ(&std::get<1>(tasks).result(), &coro::sync_wait(ct));
+
+  auto [value, const_value] = coro::sync_wait(coro::when_all(ref, cref));
+  EXPECT_EQ(value, 42);
+  EXPECT_EQ(const_value, 42);
+  EXPECT_EQ(t.get_handle(), handle);
+}
+
 TYPED_TEST(WhenAllContractTest, BorrowedTaskCanSuspendAndResume) {
   using task = TypeParam::template task_t<int>;
   coro::async_manual_reset_event event;

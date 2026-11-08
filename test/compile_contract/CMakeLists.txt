@@ -6,7 +6,7 @@ project(when_all_input_contract LANGUAGES CXX)
 # false pass for a rejected non-copyable lvalue.
 foreach (task_type task nothrow_task)
     foreach (operation when_all_ready when_all)
-        foreach (argument "std::move(t)" "std::ref(t)" "t")
+        foreach (argument "std::move(t)" "std::ref(t)" "ref" "cref" "t")
             string(MAKE_C_IDENTIFIER "${task_type}_${operation}_${argument}" case_name)
             set(source "${CMAKE_CURRENT_BINARY_DIR}/${case_name}.cc")
             file(WRITE "${source}" "
@@ -16,6 +16,8 @@ foreach (task_type task nothrow_task)
 coro::${task_type}<int> make_task() { co_return 42; }
 int main() {
     auto t = make_task();
+    const auto ref = std::ref(t);
+    const auto cref = std::cref(t);
     auto all = coro::${operation}(${argument});
     (void)all;
 }

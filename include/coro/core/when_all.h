@@ -20,7 +20,7 @@ namespace coro {
 namespace _when_all {
 
 template <typename T>
-using when_all_input_t = std::unwrap_reference_t<std::remove_reference_t<T>>;
+using when_all_input_t = std::unwrap_reference_t<std::remove_cvref_t<T>>;
 
 template <typename T>
 struct when_all_ready_awaitable final {
