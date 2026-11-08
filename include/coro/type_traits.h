@@ -8,17 +8,16 @@
 namespace coro {
 
 template <typename T>
-concept is_awaitable = requires(T&& t) {
+concept awaitable = requires(T&& t) {
   { utils::get_awaiter(std::forward<T>(t)) };
 };
 
-template <typename T>
-  requires is_awaitable<T>
-using awaiter_t = decltype(utils::get_awaiter(std::declval<T>()));
+template <awaitable Awaitable>
+using awaiter_t = decltype(utils::get_awaiter(std::declval<Awaitable>()));
 
-template <typename T>
-  requires is_awaitable<T>
-using awaiter_result_t = decltype(std::declval<awaiter_t<T>>().await_resume());
+template <awaitable Awaitable>
+using awaiter_result_t =
+    decltype(std::declval<awaiter_t<Awaitable>>().await_resume());
 
 template <typename T>
 using remove_rvalue_reference_t =

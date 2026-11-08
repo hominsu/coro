@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "coro/coro.h"
+#include "coro/type_traits.h"
 #include "coro/utils/broken_promise.h"
 
 namespace {
@@ -45,9 +46,8 @@ struct TaskFlavor {
   template <typename T = void>
   using task_t = coro::task<T>;
 
-  template <typename Awaitable>
-    requires std::is_rvalue_reference_v<Awaitable&&> &&
-             coro::is_awaitable<Awaitable&&>
+  template <coro::awaitable Awaitable>
+    requires std::is_rvalue_reference_v<Awaitable&&>
   static auto make(Awaitable&& awaitable) {
     return coro::make_task(std::forward<Awaitable>(awaitable));
   }
@@ -57,9 +57,8 @@ struct NothrowTaskFlavor {
   template <typename T = void>
   using task_t = coro::nothrow_task<T>;
 
-  template <typename Awaitable>
-    requires std::is_rvalue_reference_v<Awaitable&&> &&
-             coro::is_awaitable<Awaitable&&>
+  template <coro::awaitable Awaitable>
+    requires std::is_rvalue_reference_v<Awaitable&&>
   static auto make(Awaitable&& awaitable) {
     return coro::make_nothrow_task(std::forward<Awaitable>(awaitable));
   }
@@ -299,7 +298,6 @@ TYPED_TEST(TaskContractTest, ManySynchronousCompletionsDoNotOverflowStack) {
   coro::sync_wait(run());
 }
 
-
 TYPED_TEST(TaskContractTest, MoveTransfersFrameAndAssignmentDestroysOldFrame) {
   using task = TypeParam::template task_t<int>;
   auto make = [](std::shared_ptr<int> lifetime) -> task {
@@ -335,10 +333,10 @@ TYPED_TEST(TaskContractTest, MoveTransfersFrameAndAssignmentDestroysOldFrame) {
 
 TYPED_TEST(TaskContractTest, RvalueAwaitMovesMoveOnlyResult) {
   using task = TypeParam::template task_t<std::unique_ptr<int>>;
-  static_assert(std::is_same_v<coro::awaiter_result_t<task&>,
-                               std::unique_ptr<int>&>);
-  static_assert(std::is_same_v<coro::awaiter_result_t<task&&>,
-                               std::unique_ptr<int>&&>);
+  static_assert(
+      std::is_same_v<coro::awaiter_result_t<task&>, std::unique_ptr<int>&>);
+  static_assert(
+      std::is_same_v<coro::awaiter_result_t<task&&>, std::unique_ptr<int>&&>);
   auto make = []() -> task { co_return std::make_unique<int>(42); };
   auto t = make();
   auto& stored = coro::sync_wait(t);

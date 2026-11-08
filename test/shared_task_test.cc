@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "coro/coro.h"
+#include "coro/type_traits.h"
 #include "coro/utils/broken_promise.h"
 
 namespace {
@@ -47,9 +48,8 @@ struct SharedTaskFlavor {
   template <typename T = void>
   using shared_task_t = coro::shared_task<T>;
 
-  template <typename Awaitable>
-    requires std::is_rvalue_reference_v<Awaitable&&> &&
-             coro::is_awaitable<Awaitable&&>
+  template <coro::awaitable Awaitable>
+    requires std::is_rvalue_reference_v<Awaitable&&>
   static auto make(Awaitable&& awaitable) {
     return coro::make_shared_task(std::forward<Awaitable>(awaitable));
   }
@@ -62,9 +62,8 @@ struct NothrowSharedTaskFlavor {
   template <typename T = void>
   using shared_task_t = coro::nothrow_shared_task<T>;
 
-  template <typename Awaitable>
-    requires std::is_rvalue_reference_v<Awaitable&&> &&
-             coro::is_awaitable<Awaitable&&>
+  template <coro::awaitable Awaitable>
+    requires std::is_rvalue_reference_v<Awaitable&&>
   static auto make(Awaitable&& awaitable) {
     return coro::make_nothrow_shared_task(std::forward<Awaitable>(awaitable));
   }

@@ -116,16 +116,14 @@ using shared_task = _shared_task::shared_task<T, false>::type;
 template <typename T = void>
 using nothrow_shared_task = _shared_task::shared_task<T, true>::type;
 
-template <typename Awaitable,
+template <awaitable Awaitable,
           typename T = remove_rvalue_reference_t<awaiter_result_t<Awaitable>>>
-  requires is_awaitable<Awaitable>
 shared_task<T> make_shared_task(Awaitable awaitable) {
   co_return co_await std::move(awaitable);
 }
 
-template <typename Awaitable,
+template <awaitable Awaitable,
           typename T = remove_rvalue_reference_t<awaiter_result_t<Awaitable>>>
-  requires is_awaitable<Awaitable>
 nothrow_shared_task<T> make_nothrow_shared_task(Awaitable awaitable) {
   co_return co_await std::move(awaitable);
 }

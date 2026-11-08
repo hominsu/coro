@@ -90,16 +90,14 @@ using task = _task::task<T, false>::type;
 template <typename T = void>
 using nothrow_task = _task::task<T, true>::type;
 
-template <typename Awaitable,
+template <awaitable Awaitable,
           typename T = remove_rvalue_reference_t<awaiter_result_t<Awaitable>>>
-  requires is_awaitable<Awaitable>
 task<T> make_task(Awaitable awaitable) {
   co_return co_await std::move(awaitable);
 }
 
-template <typename Awaitable,
+template <awaitable Awaitable,
           typename T = remove_rvalue_reference_t<awaiter_result_t<Awaitable>>>
-  requires is_awaitable<Awaitable>
 nothrow_task<T> make_nothrow_task(Awaitable awaitable) {
   co_return co_await std::move(awaitable);
 }

@@ -14,16 +14,15 @@
 namespace {
 
 template <typename T>
-constexpr bool noncopyable = !std::is_copy_constructible_v<T> &&
-                             !std::is_copy_assignable_v<T>;
+constexpr bool noncopyable =
+    !std::is_copy_constructible_v<T> && !std::is_copy_assignable_v<T>;
 template <typename T>
-constexpr bool immovable = noncopyable<T> &&
-                           !std::is_move_constructible_v<T> &&
+constexpr bool immovable = noncopyable<T> && !std::is_move_constructible_v<T> &&
                            !std::is_move_assignable_v<T>;
 template <typename T>
-constexpr bool unique_owner = noncopyable<T> &&
-                              std::is_nothrow_move_constructible_v<T> &&
-                              std::is_nothrow_move_assignable_v<T>;
+constexpr bool unique_owner =
+    noncopyable<T> && std::is_nothrow_move_constructible_v<T> &&
+    std::is_nothrow_move_assignable_v<T>;
 template <typename T>
 constexpr bool shared_owner = std::is_nothrow_copy_constructible_v<T> &&
                               std::is_nothrow_copy_assignable_v<T> &&
@@ -41,7 +40,8 @@ static_assert(unique_owner<coro::when_all_task<int>>);
 static_assert(unique_owner<coro::nothrow_when_all_task<int>>);
 static_assert(unique_owner<coro::sync_wait_task<int>>);
 static_assert(unique_owner<coro::nothrow_sync_wait_task<int>>);
-static_assert(unique_owner<coro::utils::coro_holder<coro::task<>::promise_type>>);
+static_assert(
+    unique_owner<coro::utils::coro_holder<coro::task<>::promise_type>>);
 static_assert(unique_owner<coro::utils::awaitable_holder<coro::task<>>>);
 static_assert(noncopyable<coro::utils::awaitable_holder<int&>>);
 static_assert(shared_owner<coro::shared_task<>>);
@@ -61,10 +61,14 @@ static_assert(immovable<coro::utils::indestructible<int>>);
 using Guard = coro::utils::scope_guard<decltype([]() noexcept {})>;
 static_assert(immovable<Guard>);
 
-using TupleAll = coro::when_all_ready_awaitable<std::tuple<coro::when_all_task<>>>;
-using VectorAll = coro::when_all_ready_awaitable<std::vector<coro::when_all_task<>>>;
-static_assert(noncopyable<TupleAll> && std::is_nothrow_move_constructible_v<TupleAll>);
-static_assert(noncopyable<VectorAll> && std::is_nothrow_move_constructible_v<VectorAll>);
+using TupleAll =
+    coro::when_all_ready_awaitable<std::tuple<coro::when_all_task<>>>;
+using VectorAll =
+    coro::when_all_ready_awaitable<std::vector<coro::when_all_task<>>>;
+static_assert(noncopyable<TupleAll> &&
+              std::is_nothrow_move_constructible_v<TupleAll>);
+static_assert(noncopyable<VectorAll> &&
+              std::is_nothrow_move_constructible_v<VectorAll>);
 static_assert(!std::is_move_assignable_v<TupleAll>);
 static_assert(!std::is_move_assignable_v<VectorAll>);
 
@@ -102,8 +106,8 @@ TEST(OwnershipTest, LockGuardReleasesExactlyAtScopeExit) {
 
 template <typename T>
 class SharedOwnershipTest : public testing::Test {};
-using SharedTasks = testing::Types<coro::shared_task<int>,
-                                   coro::nothrow_shared_task<int>>;
+using SharedTasks =
+    testing::Types<coro::shared_task<int>, coro::nothrow_shared_task<int>>;
 TYPED_TEST_SUITE(SharedOwnershipTest, SharedTasks);
 
 TYPED_TEST(SharedOwnershipTest, CopiesShareFrameAndLastOwnerReleasesIt) {

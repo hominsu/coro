@@ -55,8 +55,8 @@ class transform_awaitable {
 
  public:
   template <typename F, typename A>
-    requires(std::constructible_from<Func, F &&> &&
-             std::constructible_from<Awaitable, A &&>)
+    requires(std::constructible_from<Func, F&&> &&
+             std::constructible_from<Awaitable, A&&>)
   explicit transform_awaitable(F&& f, A&& a) noexcept(
       std::is_nothrow_constructible_v<Func, F&&> &&
       std::is_nothrow_constructible_v<Awaitable, A&&>)
@@ -82,8 +82,7 @@ struct transform_adopt {
 
 }  // namespace _transform
 
-template <typename Func, typename Awaitable>
-  requires is_awaitable<Awaitable>
+template <typename Func, awaitable Awaitable>
 CORO_NOINLINE auto transform(Func&& func, Awaitable&& awaitable) {
   return _transform::transform_awaitable<std::remove_cvref_t<Func>,
                                          std::remove_cvref_t<Awaitable>>(
@@ -95,23 +94,20 @@ CORO_NOINLINE auto transform(Func&& func) {
   return _transform::transform_adopt<Func>{std::forward<Func>(func)};
 }
 
-template <typename Awaitable, typename Func>
-  requires is_awaitable<Awaitable>
+template <awaitable Awaitable, typename Func>
 CORO_NOINLINE decltype(auto) operator|(
     Awaitable&& awaitable, _transform::transform_adopt<Func>&& adopt) {
   return transform(std::forward<Func>(adopt.func),
                    std::forward<Awaitable>(awaitable));
 }
 
-template <typename Awaitable, typename Func>
-  requires is_awaitable<Awaitable>
+template <awaitable Awaitable, typename Func>
 CORO_NOINLINE decltype(auto) operator|(
     Awaitable&& awaitable, const _transform::transform_adopt<Func>& adopt) {
   return transform(adopt.func, std::forward<Awaitable>(awaitable));
 }
 
-template <typename Awaitable, typename Func>
-  requires is_awaitable<Awaitable>
+template <awaitable Awaitable, typename Func>
 CORO_NOINLINE decltype(auto) operator|(
     Awaitable&& awaitable, _transform::transform_adopt<Func>& adopt) {
   return transform(adopt.func, std::forward<Awaitable>(awaitable));

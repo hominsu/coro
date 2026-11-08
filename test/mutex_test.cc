@@ -25,10 +25,9 @@ class MutexContractTest : public testing::Test {};
 using MutexFlavors = testing::Types<TaskFlavor, NothrowTaskFlavor>;
 TYPED_TEST_SUITE(MutexContractTest, MutexFlavors);
 
+static_assert(coro::awaitable<decltype(std::declval<coro::mutex&>().lock())>);
 static_assert(
-    coro::is_awaitable<decltype(std::declval<coro::mutex&>().lock())>);
-static_assert(
-    coro::is_awaitable<decltype(std::declval<coro::mutex&>().scoped_lock())>);
+    coro::awaitable<decltype(std::declval<coro::mutex&>().scoped_lock())>);
 static_assert(
     std::is_same_v<
         coro::awaiter_result_t<decltype(std::declval<coro::mutex&>().lock())>,

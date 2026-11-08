@@ -21,7 +21,7 @@ namespace _when_all {
 
 template <typename T>
 concept awaitable_input =
-    is_awaitable<std::unwrap_reference_t<std::remove_cvref_t<T>>&&>;
+    awaitable<std::unwrap_reference_t<std::remove_cvref_t<T>>&&>;
 
 template <typename Container>
 concept awaitable_range =
@@ -67,11 +67,11 @@ struct when_all_ready_awaitable<std::tuple<Tasks...>> final {
 
    public:
     explicit type(Tasks&&... tasks) noexcept(
-        std::conjunction_v<std::is_nothrow_move_constructible<Tasks>...>)
+        (std::is_nothrow_move_constructible_v<Tasks> && ...))
         : latch_(sizeof...(Tasks)), tasks_(std::forward<Tasks>(tasks)...) {}
 
     explicit type(value_type&& tasks) noexcept(
-        std::conjunction_v<std::is_nothrow_move_constructible<Tasks>...>)
+        (std::is_nothrow_move_constructible_v<Tasks> && ...))
         : latch_(sizeof...(Tasks)), tasks_(std::forward<value_type>(tasks)) {}
 
     type(type&& rhs) noexcept
@@ -227,8 +227,7 @@ using nothrow_when_all_task = _when_all::when_all_task<T, true>::type;
 template <typename T>
 using when_all_ready_awaitable = _when_all::when_all_ready_awaitable<T>::type;
 
-template <typename Awaitable, typename T = awaiter_result_t<Awaitable&&>>
-  requires is_awaitable<Awaitable&&>
+template <awaitable Awaitable, typename T = awaiter_result_t<Awaitable&&>>
 when_all_task<T> make_when_all_task(Awaitable awaitable) {
   if constexpr (std::is_same_v<void, T>) {
     co_await std::move(awaitable);
@@ -238,7 +237,7 @@ when_all_task<T> make_when_all_task(Awaitable awaitable) {
 }
 
 template <typename Awaitable, typename T = awaiter_result_t<Awaitable&>>
-  requires is_awaitable<Awaitable&>
+  requires awaitable<Awaitable&>
 when_all_task<T> make_when_all_task(
     std::reference_wrapper<Awaitable> awaitable) {
   if constexpr (std::is_same_v<void, T>) {
