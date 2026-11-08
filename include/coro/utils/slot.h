@@ -12,11 +12,17 @@
 
 namespace coro::utils {
 
+namespace _slot {
+
+template <typename T>
+concept object = std::is_object_v<T>;
+
+}  // namespace _slot
+
 template <typename T, bool aligned = false>
 class slot;
 
-template <typename T>
-  requires(!std::is_void_v<T> && !std::is_reference_v<T>)
+template <_slot::object T>
 class slot<T, false> {
   static_assert(std::is_nothrow_destructible_v<T>);
 
@@ -45,8 +51,7 @@ class slot<T, false> {
   };
 };
 
-template <typename T>
-  requires(!std::is_void_v<T> && !std::is_reference_v<T>)
+template <_slot::object T>
 class slot<T, true> {
   static_assert(std::is_nothrow_destructible_v<T>);
 
@@ -136,8 +141,7 @@ class slot<void, aligned> {
   void get() noexcept {}
 };
 
-template <typename T>
-  requires(!std::is_void_v<T> && !std::is_reference_v<T>)
+template <_slot::object T>
 template <typename... Args>
 CORO_INLINE T& slot<T, false>::construct(Args&&... args) noexcept(
     std::is_nothrow_constructible_v<T, Args...>) {
@@ -145,8 +149,7 @@ CORO_INLINE T& slot<T, false>::construct(Args&&... args) noexcept(
       T(std::forward<Args>(args)...);
 }
 
-template <typename T>
-  requires(!std::is_void_v<T> && !std::is_reference_v<T>)
+template <_slot::object T>
 template <typename Func>
 CORO_INLINE T& slot<T, false>::construct_with(Func&& func) noexcept(
     std::is_nothrow_invocable_v<Func>) {
@@ -157,8 +160,7 @@ CORO_INLINE T& slot<T, false>::construct_with(Func&& func) noexcept(
       T(std::forward<Func>(func)());
 }
 
-template <typename T>
-  requires(!std::is_void_v<T> && !std::is_reference_v<T>)
+template <_slot::object T>
 template <typename... Args>
 CORO_INLINE T& slot<T, true>::construct(Args&&... args) noexcept(
     std::is_nothrow_constructible_v<T, Args...>) {
@@ -166,8 +168,7 @@ CORO_INLINE T& slot<T, true>::construct(Args&&... args) noexcept(
       T(std::forward<Args>(args)...);
 }
 
-template <typename T>
-  requires(!std::is_void_v<T> && !std::is_reference_v<T>)
+template <_slot::object T>
 template <typename Func>
 CORO_INLINE T& slot<T, true>::construct_with(Func&& func) noexcept(
     std::is_nothrow_invocable_v<Func>) {
