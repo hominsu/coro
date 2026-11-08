@@ -223,14 +223,15 @@ class slot<const void, aligned> : public slot<void, aligned> {};
 template <typename T, bool aligned, typename... Args>
 [[maybe_unused]] CORO_INLINE decltype(auto) slot_emplace(
     slot<T, aligned>& s,
-    Args&&... args) noexcept(std::is_nothrow_constructible_v<T, Args...>) {
+    Args&&... args) noexcept(std::is_void_v<T> ||
+                             std::is_nothrow_constructible_v<T, Args...>) {
   auto* p = ::new (std::addressof(s)) slot<T, aligned>{};
   scope_guard guard{[p]() noexcept { p->~slot(); }};
-  
-  decltype(auto) t = p->construct(std::forward<Args>(args)...);
+
+  p->construct(std::forward<Args>(args)...);
   guard.release();
-  
-  return std::forward<decltype(t)>(t);
+
+  return p->get();
 }
 
 template <typename T, bool aligned, typename Func>
@@ -240,15 +241,10 @@ template <typename T, bool aligned, typename Func>
   auto* p = ::new (std::addressof(s)) slot<T, aligned>{};
   scope_guard guard{[p]() noexcept { p->~slot(); }};
 
-  decltype(auto) t = p->construct_with(std::forward<Func>(func));
+  p->construct_with(std::forward<Func>(func));
   guard.release();
-  
-  return std::forward<decltype(t)>(t);
-}
 
-template <bool aligned>
-CORO_FUNC void slot_emplace(slot<void, aligned>& s) noexcept {
-  (::new (std::addressof(s)) slot<void, aligned>{})->construct();
+  return p->get();
 }
 
 template <typename T, bool aligned>

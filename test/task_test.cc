@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <memory>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -296,6 +297,56 @@ TYPED_TEST(TaskContractTest, ManySynchronousCompletionsDoNotOverflowStack) {
   };
 
   coro::sync_wait(run());
+}
+
+
+TYPED_TEST(TaskContractTest, MoveTransfersFrameAndAssignmentDestroysOldFrame) {
+  using task = TypeParam::template task_t<int>;
+  auto make = [](std::shared_ptr<int> lifetime) -> task {
+    co_return *lifetime;
+  };
+  auto first = std::make_shared<int>(42);
+  auto second = std::make_shared<int>(7);
+  std::weak_ptr<int> first_lifetime = first, second_lifetime = second;
+  {
+    auto source = make(std::move(first));
+    auto handle = source.get_handle();
+    auto target = make(std::move(second));
+    task moved(std::move(source));
+    EXPECT_FALSE(source.get_handle());
+    EXPECT_EQ(moved.get_handle(), handle);
+    EXPECT_FALSE(first_lifetime.expired());
+    target = std::move(moved);
+    EXPECT_FALSE(moved.get_handle());
+    EXPECT_EQ(target.get_handle(), handle);
+    EXPECT_TRUE(second_lifetime.expired());
+    EXPECT_EQ(coro::sync_wait(target), 42);
+    // Exercise self-assignment without a compiler self-move warning.
+    auto& alias = target;
+    target = std::move(alias);
+    EXPECT_EQ(target.get_handle(), handle);
+    EXPECT_EQ(coro::sync_wait(target), 42);
+    task empty;
+    target = std::move(empty);
+    EXPECT_FALSE(target.get_handle());
+    EXPECT_TRUE(first_lifetime.expired());
+  }
+}
+
+TYPED_TEST(TaskContractTest, RvalueAwaitMovesMoveOnlyResult) {
+  using task = TypeParam::template task_t<std::unique_ptr<int>>;
+  static_assert(std::is_same_v<coro::awaiter_result_t<task&>,
+                               std::unique_ptr<int>&>);
+  static_assert(std::is_same_v<coro::awaiter_result_t<task&&>,
+                               std::unique_ptr<int>&&>);
+  auto make = []() -> task { co_return std::make_unique<int>(42); };
+  auto t = make();
+  auto& stored = coro::sync_wait(t);
+  auto* address = stored.get();
+  auto value = coro::sync_wait(std::move(t));
+  EXPECT_EQ(value.get(), address);
+  EXPECT_EQ(*value, 42);
+  EXPECT_FALSE(stored);
 }
 
 }  // namespace

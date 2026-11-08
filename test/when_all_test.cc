@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <functional>
+#include <memory>
 #include <string>
 #include <type_traits>
 #include <vector>
@@ -358,6 +360,177 @@ TEST(WhenAllTest, WhenAllReadyDoesNotRethrowExceptions) {
       ADD_FAILURE() << "when_all_ready should not rethrow task exceptions";
     }
   }());
+}
+
+
+// cppcoro contract: values are owned, reference_wrapper explicitly borrows.
+TYPED_TEST(WhenAllContractTest, RefBorrowsValueAndVoidTasks) {
+  using int_task = TypeParam::template task_t<int>;
+  using void_task = TypeParam::template task_t<>;
+  int runs = 0;
+  auto value = [&]() -> int_task { ++runs; co_return 42; };
+  auto action = [&]() -> void_task { ++runs; co_return; };
+  auto t = value();
+  auto v = action();
+  auto handle = t.get_handle();
+  {
+    auto all = coro::when_all_ready(std::ref(t), std::ref(v));
+    EXPECT_EQ(runs, 0);
+    auto& tasks = coro::sync_wait(all);
+    static_assert(std::is_same_v<decltype(std::get<0>(tasks).result()), int&>);
+    EXPECT_EQ(&std::get<0>(tasks).result(), &coro::sync_wait(t));
+    EXPECT_EQ(std::get<0>(tasks).result(), 42);
+    std::get<1>(tasks).result();
+  }
+  EXPECT_EQ(t.get_handle(), handle);
+  auto [result, ignored] = coro::sync_wait(
+      coro::when_all(std::ref(t), std::ref(v)));
+  EXPECT_EQ(result, 42);
+  EXPECT_EQ(runs, 2);
+}
+
+TYPED_TEST(WhenAllContractTest, RefVectorsPreserveOriginalTasks) {
+  using int_task = TypeParam::template task_t<int>;
+  using void_task = TypeParam::template task_t<>;
+  auto make = []() -> int_task { co_return 42; };
+  auto t = make();
+  std::vector refs{std::ref(t)};
+  auto all = coro::when_all_ready(refs);
+  auto& results = coro::sync_wait(all);
+  EXPECT_EQ(&results[0].result(), &coro::sync_wait(t));
+  coro::sync_wait(coro::when_all(refs));
+  int runs = 0;
+  auto action = [&]() -> void_task { ++runs; co_return; };
+  auto v = action();
+  std::vector void_refs{std::ref(v)};
+  coro::sync_wait(coro::when_all(void_refs));
+  auto ready = coro::when_all_ready(void_refs);
+  coro::sync_wait(ready)[0].result();
+  EXPECT_EQ(runs, 1);
+}
+
+TYPED_TEST(WhenAllContractTest, OwnsMovedTasksAndMoveOnlyResults) {
+  using task = TypeParam::template task_t<std::unique_ptr<int>>;
+  auto make = []() -> task { co_return std::make_unique<int>(42); };
+  auto t = make();
+  auto all = coro::when_all(std::move(t));
+  EXPECT_FALSE(t.get_handle());
+  auto moved = std::move(all);
+  auto [value] = coro::sync_wait(std::move(moved));
+  ASSERT_TRUE(value);
+  EXPECT_EQ(*value, 42);
+}
+
+TYPED_TEST(WhenAllContractTest, DestroyingUnstartedCombinationOwnsOrBorrowsFrame) {
+  using task = TypeParam::template task_t<>;
+  auto make = [](std::shared_ptr<int> token) -> task { co_return; };
+  auto token = std::make_shared<int>(0);
+  std::weak_ptr<int> lifetime = token;
+  auto t = make(std::move(token));
+  {
+    auto borrowed = coro::when_all_ready(std::ref(t));
+  }
+  EXPECT_FALSE(lifetime.expired());
+  {
+    auto owned = coro::when_all_ready(std::move(t));
+    EXPECT_FALSE(t.get_handle());
+    auto moved = std::move(owned);
+    EXPECT_FALSE(lifetime.expired());
+  }
+  EXPECT_TRUE(lifetime.expired());
+}
+
+struct CategoryAwaitable {
+  int value = 42;
+  int* copies;
+  int* moves;
+  CategoryAwaitable(int& c, int& m) : copies(&c), moves(&m) {}
+  CategoryAwaitable(const CategoryAwaitable& rhs)
+      : value(rhs.value), copies(rhs.copies), moves(rhs.moves) { ++*copies; }
+  CategoryAwaitable(CategoryAwaitable&& rhs) noexcept
+      : value(rhs.value), copies(rhs.copies), moves(rhs.moves) { ++*moves; }
+  template <typename T>
+  struct Awaiter {
+    T value;
+    bool await_ready() const noexcept { return true; }
+    void await_suspend(std::coroutine_handle<>) const noexcept {}
+    T await_resume() const noexcept { return value; }
+  };
+  Awaiter<int&> operator co_await() & { return {value}; }
+  Awaiter<long> operator co_await() && { return {value + 1L}; }
+};
+
+TEST(WhenAllTest, CopiesOrdinaryLvaluesButBorrowsExplicitReferences) {
+  int copies = 0, moves = 0;
+  CategoryAwaitable input(copies, moves);
+  auto owned = coro::when_all_ready(input);
+  EXPECT_EQ(copies, 1);
+  auto& owned_tasks = coro::sync_wait(owned);
+  static_assert(std::is_same_v<decltype(std::get<0>(owned_tasks).result()), long&>);
+  EXPECT_EQ(std::get<0>(owned_tasks).result(), 43);
+  copies = moves = 0;
+  auto borrowed = coro::when_all_ready(std::ref(input));
+  auto& borrowed_tasks = coro::sync_wait(borrowed);
+  static_assert(std::is_same_v<decltype(std::get<0>(borrowed_tasks).result()), int&>);
+  EXPECT_EQ(&std::get<0>(borrowed_tasks).result(), &input.value);
+  auto [value] = coro::sync_wait(coro::when_all(std::ref(input)));
+  EXPECT_EQ(value, 42);
+  EXPECT_EQ(copies, 0);
+  EXPECT_EQ(moves, 0);
+}
+
+TEST(WhenAllTest, RefCanBorrowImmovableAwaitable) {
+  coro::async_manual_reset_event event;
+  auto signal = [&]() -> coro::task<> { event.set(); co_return; };
+  auto all = coro::when_all_ready(std::ref(event), signal());
+  auto& tasks = coro::sync_wait(all);
+  std::get<0>(tasks).result();
+  std::get<1>(tasks).result();
+}
+
+TEST(WhenAllTest, ConstRefPreservesConstAndResultIdentity) {
+  auto make = []() -> coro::task<int> { co_return 42; };
+  const auto t = make();
+  auto all = coro::when_all_ready(std::cref(t));
+  auto& tasks = coro::sync_wait(all);
+  EXPECT_EQ(&std::get<0>(tasks).result(), &coro::sync_wait(t));
+}
+
+
+TYPED_TEST(WhenAllContractTest, BorrowedTaskCanSuspendAndResume) {
+  using task = TypeParam::template task_t<int>;
+  coro::async_manual_reset_event event;
+  bool started = false, finished = false;
+  auto make = [&]() -> task {
+    started = true;
+    co_await event;
+    finished = true;
+    co_return 42;
+  };
+  auto t = make();
+  auto signal = [&]() -> coro::task<> {
+    EXPECT_TRUE(started);
+    EXPECT_FALSE(finished);
+    event.set();
+    co_return;
+  };
+  auto all = coro::when_all_ready(std::ref(t), signal());
+  EXPECT_FALSE(started);
+  auto& tasks = coro::sync_wait(all);
+  EXPECT_TRUE(finished);
+  EXPECT_EQ(std::get<0>(tasks).result(), 42);
+  EXPECT_EQ(&std::get<0>(tasks).result(), &coro::sync_wait(t));
+}
+
+TEST(WhenAllTest, BorrowedExceptionsRemainInReadyResultAndPropagateFromWhenAll) {
+  struct Failure {};
+  auto make = []() -> coro::task<int> { throw Failure{}; co_return 0; };
+  auto t = make();
+  auto all = coro::when_all_ready(std::ref(t));
+  EXPECT_NO_THROW((void)coro::sync_wait(all));
+  auto& tasks = coro::sync_wait(all);
+  EXPECT_THROW(std::get<0>(tasks).result(), Failure);
+  EXPECT_THROW((void)coro::sync_wait(coro::when_all(std::ref(t))), Failure);
 }
 
 }  // namespace

@@ -2,6 +2,7 @@
 #define CORO_CORE_WHEN_ALL_H
 
 #include <coroutine>
+#include <functional>
 #include <ranges>
 #include <tuple>
 #include <type_traits>
@@ -17,6 +18,9 @@
 namespace coro {
 
 namespace _when_all {
+
+template <typename T>
+using when_all_input_t = std::unwrap_reference_t<std::remove_reference_t<T>>;
 
 template <typename T>
 struct when_all_ready_awaitable final {
@@ -221,30 +225,43 @@ using nothrow_when_all_task = _when_all::when_all_task<T, true>::type;
 template <typename T>
 using when_all_ready_awaitable = _when_all::when_all_ready_awaitable<T>::type;
 
-template <typename Awaitable, typename T = awaiter_result_t<Awaitable>>
-  requires is_awaitable<Awaitable>
+template <typename Awaitable, typename T = awaiter_result_t<Awaitable&&>>
+  requires is_awaitable<Awaitable&&>
 when_all_task<T> make_when_all_task(Awaitable awaitable) {
   if constexpr (std::is_same_v<void, T>) {
-    co_await std::forward<Awaitable>(awaitable);
+    co_await std::move(awaitable);
   } else {
-    co_yield co_await std::forward<Awaitable>(awaitable);
+    co_yield co_await std::move(awaitable);
+  }
+}
+
+template <typename Awaitable, typename T = awaiter_result_t<Awaitable&>>
+  requires is_awaitable<Awaitable&>
+when_all_task<T> make_when_all_task(
+    std::reference_wrapper<Awaitable> awaitable) {
+  if constexpr (std::is_same_v<void, T>) {
+    co_await awaitable.get();
+  } else {
+    co_yield co_await awaitable.get();
   }
 }
 
 template <typename... Awaitables>
-  requires(is_awaitable<Awaitables &&> && ...)
+  requires(is_awaitable<_when_all::when_all_input_t<Awaitables>&&> && ...)
 auto when_all_ready(Awaitables&&... awaitables) {
-  return when_all_ready_awaitable<
-      std::tuple<when_all_task<awaiter_result_t<Awaitables>>...>>(
+  return when_all_ready_awaitable<std::tuple<when_all_task<
+      awaiter_result_t<_when_all::when_all_input_t<Awaitables>&&>>...>>(
       std::make_tuple(
           make_when_all_task(std::forward<Awaitables>(awaitables))...));
 }
 
-template <typename Container,
-          typename Awaitable =
-              std::ranges::range_value_t<std::remove_cvref_t<Container>>,
-          typename T = awaiter_result_t<Awaitable>>
-  requires std::ranges::range<Container> && is_awaitable<Awaitable>
+template <
+    typename Container,
+    typename Awaitable =
+        std::ranges::range_value_t<std::remove_cvref_t<Container>>,
+    typename T = awaiter_result_t<_when_all::when_all_input_t<Awaitable>&&>>
+  requires std::ranges::range<Container> &&
+           is_awaitable<_when_all::when_all_input_t<Awaitable>&&>
 auto when_all_ready(Container awaitables) {
   std::vector<when_all_task<T>> tasks;
   if constexpr (std::ranges::sized_range<Container>) {
@@ -260,7 +277,7 @@ auto when_all_ready(Container awaitables) {
 }
 
 template <typename... Awaitables>
-  requires(is_awaitable<Awaitables &&> && ...)
+  requires(is_awaitable<_when_all::when_all_input_t<Awaitables>&&> && ...)
 auto when_all(Awaitables&&... awaitables) {
   return transform(
       []<typename Tuple>(Tuple&& task_tuple) {
@@ -276,7 +293,8 @@ auto when_all(Awaitables&&... awaitables) {
 
 template <typename Container, typename Awaitable = std::ranges::range_value_t<
                                   std::remove_cvref_t<Container>>>
-  requires std::ranges::range<Container> && is_awaitable<Awaitable>
+  requires std::ranges::range<Container> &&
+           is_awaitable<_when_all::when_all_input_t<Awaitable>&&>
 auto when_all(Container awaitables) {
   return transform(
       [](auto&& tasks) {

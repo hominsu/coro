@@ -20,3 +20,12 @@ foreach (_test_file ${TEST_SRC_FILES})
     add_test(${_test_name} ${_test_name})
     set_tests_properties(${_test_name} PROPERTIES TIMEOUT 5)
 endforeach ()
+
+add_test(NAME when_all_input_compile_test
+        COMMAND ${CMAKE_COMMAND}
+        -S ${CMAKE_CURRENT_SOURCE_DIR}/compile_contract
+        -B ${CMAKE_CURRENT_BINARY_DIR}/compile_contract
+        -DCORO_SOURCE_DIR=${PROJECT_SOURCE_DIR}
+        -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
+)
+set_tests_properties(when_all_input_compile_test PROPERTIES TIMEOUT 60)

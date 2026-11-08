@@ -1,7 +1,6 @@
 #ifndef CORO_UTILS_SCOPED_GUARD_H
 #define CORO_UTILS_SCOPED_GUARD_H
 
-#include <memory>
 #include <type_traits>
 #include <utility>
 
@@ -22,6 +21,12 @@ struct [[nodiscard]] scope_guard {
   explicit scope_guard(Func&& func) noexcept
       : func_(std::forward<Func>(func)) {}
   ~scope_guard() { reset(); }
+
+  scope_guard(const scope_guard&) = delete;
+  scope_guard& operator=(const scope_guard&) = delete;
+
+  scope_guard(scope_guard&&) = delete;
+  scope_guard& operator=(scope_guard&&) = delete;
 
   void release() noexcept { released_ = true; }
 
