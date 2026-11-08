@@ -22,8 +22,7 @@ template <typename T, typename Derived>
 CORO_INLINE void promise_base<T, Derived>::start(
     sync_manual_reset_event& event) {
   event_ = &event;
-  std::coroutine_handle<Derived>::from_promise(static_cast<Derived&>(*this))
-      .resume();
+  get_return_object().resume();
 }
 
 template <typename T, typename Derived>
