@@ -505,9 +505,11 @@ TYPED_TEST(WhenAllContractTest, ConstWrappersPreserveBorrowingAndConst) {
   const auto ref = std::ref(t);
   const auto cref = std::cref(ct);
   static_assert(std::is_same_v<
-      coro::_when_all::when_all_input_t<decltype((ref))>, task&>);
+      decltype(coro::make_when_all_task(ref)),
+      coro::when_all_task<coro::awaiter_result_t<task&>>>);
   static_assert(std::is_same_v<
-      coro::_when_all::when_all_input_t<decltype((cref))>, const task&>);
+      decltype(coro::make_when_all_task(cref)),
+      coro::when_all_task<coro::awaiter_result_t<const task&>>>);
 
   auto handle = t.get_handle();
   auto all = coro::when_all_ready(ref, cref);

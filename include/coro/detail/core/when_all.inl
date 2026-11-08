@@ -44,21 +44,12 @@ template <typename... Tasks>
   requires(sizeof...(Tasks) > 0)
 CORO_FUNC bool when_all_ready_awaitable<std::tuple<Tasks...>>::type::try_await(
     const std::coroutine_handle<> awaiting_coroutine) noexcept {
-  start_all_tasks(std::index_sequence_for<Tasks...>{});
+  std::apply([this](auto&... tasks) noexcept { (tasks.start(latch_), ...); },
+             tasks_);
   return latch_.try_await(awaiting_coroutine);
 }
 
-template <typename... Tasks>
-  requires(sizeof...(Tasks) > 0)
-template <std::size_t... Indexes>
-CORO_FUNC void
-when_all_ready_awaitable<std::tuple<Tasks...>>::type::start_all_tasks(
-    std::index_sequence<Indexes...>) noexcept {
-  (void(std::get<Indexes>(tasks_).start(latch_)), ...);
-}
-
-template <typename Container>
-  requires std::ranges::sized_range<Container>
+template <std::ranges::sized_range Container>
 CORO_FUNC auto
 when_all_ready_awaitable<Container>::type::operator co_await() & noexcept {
   struct awaiter : awaiter_base<value_type> {
@@ -70,8 +61,7 @@ when_all_ready_awaitable<Container>::type::operator co_await() & noexcept {
   return awaiter{*this};
 }
 
-template <typename Container>
-  requires std::ranges::sized_range<Container>
+template <std::ranges::sized_range Container>
 CORO_FUNC auto
 when_all_ready_awaitable<Container>::type::operator co_await() && noexcept {
   struct awaiter : awaiter_base<value_type> {
@@ -85,8 +75,7 @@ when_all_ready_awaitable<Container>::type::operator co_await() && noexcept {
   return awaiter{*this};
 }
 
-template <typename Container>
-  requires std::ranges::sized_range<Container>
+template <std::ranges::sized_range Container>
 CORO_FUNC bool when_all_ready_awaitable<Container>::type::try_await(
     const std::coroutine_handle<> awaiting_coroutine) noexcept {
   for (auto&& task : tasks_) {
@@ -107,8 +96,7 @@ CORO_FUNC void final_awaiter<T>::await_suspend(
 template <typename T, typename Derived>
 CORO_INLINE void promise_base<T, Derived>::start(utils::latch& latch) {
   latch_ = &latch;
-  std::coroutine_handle<Derived>::from_promise(static_cast<Derived&>(*this))
-      .resume();
+  get_return_object().resume();
 }
 
 template <typename T, typename Derived>
