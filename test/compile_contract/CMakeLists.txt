@@ -25,7 +25,7 @@ int main() {
             try_compile(compiled "${CMAKE_CURRENT_BINARY_DIR}/${case_name}"
                 "${source}"
                 CMAKE_FLAGS
-                    "-DCMAKE_CXX_STANDARD=20"
+                    "-DCMAKE_CXX_STANDARD=23"
                     "-DCMAKE_CXX_STANDARD_REQUIRED=ON"
                     "-DINCLUDE_DIRECTORIES=${CORO_SOURCE_DIR}/include"
                 OUTPUT_VARIABLE diagnostics)

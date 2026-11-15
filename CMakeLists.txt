@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.10)
+cmake_minimum_required(VERSION 3.20)
 
 include(cmake/Policy.cmake NO_POLICY_SCOPE)
 
@@ -11,11 +11,12 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 project(coro VERSION "${LIB_VERSION_STRING}" LANGUAGES C CXX)
 
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED TRUE)
 
 add_library(${PROJECT_NAME} INTERFACE)
 add_library(${PROJECT_NAME}::${PROJECT_NAME} ALIAS ${PROJECT_NAME})
+target_compile_features(${PROJECT_NAME} INTERFACE cxx_std_23)
 
 string(TOUPPER ${PROJECT_NAME} PROJECT_NAME_UPPER)
 

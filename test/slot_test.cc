@@ -58,6 +58,20 @@ struct tracked_value {
   int value = -1;
 };
 
+struct lvalue_only_factory {
+  int call_count = 0;
+
+  lvalue_only_factory() = default;
+  lvalue_only_factory(const lvalue_only_factory&) = delete;
+  lvalue_only_factory(lvalue_only_factory&&) = delete;
+
+  tracked_value operator()() & noexcept {
+    ++call_count;
+    return tracked_value{42};
+  }
+  tracked_value operator()() && = delete;
+};
+
 struct immovable_value {
   inline static int construction_count = 0;
   inline static int destruction_count = 0;
@@ -143,6 +157,58 @@ int&& make_int_rvalue() noexcept { return static_cast<int&&>(global_rvalue); }
 struct throwing_default_construct {
   throwing_default_construct() noexcept(false) {}
 };
+
+struct unconstructible_argument {};
+
+struct wrong_factory {
+  long operator()() const noexcept { return 42; }
+};
+
+template <typename Slot, typename... Args>
+concept can_construct = requires(Slot& slot, Args&&... args) {
+  slot.construct(std::forward<Args>(args)...);
+};
+
+template <typename Slot, typename... Args>
+concept can_emplace = requires(Slot& slot, Args&&... args) {
+  coro::utils::slot_emplace(slot, std::forward<Args>(args)...);
+};
+
+template <typename Slot, typename Func>
+concept can_construct_with = requires(Slot& slot, Func&& func) {
+  slot.construct_with(std::forward<Func>(func));
+};
+
+template <typename Slot, typename Func>
+concept can_emplace_with = requires(Slot& slot, Func&& func) {
+  coro::utils::slot_emplace_with(slot, std::forward<Func>(func));
+};
+
+static_assert(!std::is_copy_constructible_v<default_slot_t<int>>);
+static_assert(!std::is_copy_assignable_v<default_slot_t<int>>);
+static_assert(!std::is_move_constructible_v<default_slot_t<int>>);
+static_assert(!std::is_move_assignable_v<default_slot_t<int>>);
+static_assert(!std::is_copy_constructible_v<aligned_slot_t<int>>);
+static_assert(!std::is_copy_assignable_v<aligned_slot_t<int>>);
+static_assert(!std::is_move_constructible_v<aligned_slot_t<int>>);
+static_assert(!std::is_move_assignable_v<aligned_slot_t<int>>);
+
+static_assert(can_construct<default_slot_t<int>, int>);
+static_assert(!can_construct<default_slot_t<int>, unconstructible_argument>);
+static_assert(can_construct<aligned_slot_t<int>, int>);
+static_assert(!can_construct<aligned_slot_t<int>, unconstructible_argument>);
+static_assert(can_emplace<default_slot_t<int>, int>);
+static_assert(!can_emplace<default_slot_t<int>, unconstructible_argument>);
+static_assert(can_emplace<aligned_slot_t<int>, int>);
+static_assert(!can_emplace<aligned_slot_t<int>, unconstructible_argument>);
+static_assert(can_construct_with<default_slot_t<int>, decltype(&make_int)>);
+static_assert(!can_construct_with<default_slot_t<int>, wrong_factory>);
+static_assert(can_construct_with<aligned_slot_t<int>, decltype(&make_int)>);
+static_assert(!can_construct_with<aligned_slot_t<int>, wrong_factory>);
+static_assert(can_emplace_with<default_slot_t<int>, decltype(&make_int)>);
+static_assert(!can_emplace_with<default_slot_t<int>, wrong_factory>);
+static_assert(can_emplace_with<aligned_slot_t<int>, decltype(&make_int)>);
+static_assert(!can_emplace_with<aligned_slot_t<int>, wrong_factory>);
 
 static_assert(
     std::is_same_v<
@@ -339,6 +405,24 @@ TYPED_TEST(SlotContractTest,
   coro::utils::slot_destroy(storage.value);
 
   EXPECT_EQ(immovable_value::destruction_count, 1);
+}
+
+TYPED_TEST(SlotContractTest, SlotEmplaceWithAcceptsNoncopyableLvalueFactory) {
+  tracked_value::reset_counts();
+
+  tracked_slot_storage<TypeParam> storage{};
+  lvalue_only_factory factory;
+
+  auto& value = coro::utils::slot_emplace_with(storage.value, factory);
+
+  EXPECT_EQ(factory.call_count, 1);
+  EXPECT_EQ(value.value, 42);
+  EXPECT_EQ(tracked_value::value_construction_count, 1);
+  EXPECT_EQ(tracked_value::destruction_count, 0);
+
+  coro::utils::slot_destroy(storage.value);
+
+  EXPECT_EQ(tracked_value::destruction_count, 1);
 }
 
 TYPED_TEST(SlotContractTest, VoidSlotEmplaceAndDestroyAreNoOps) {

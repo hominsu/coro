@@ -25,6 +25,9 @@ using remove_rvalue_reference_t =
     std::conditional_t<std::is_rvalue_reference_v<T>,
                        std::remove_reference_t<T>, T>;
 
+template <typename T>
+concept reference = std::is_reference_v<T>;
+
 }  // namespace coro
 
 #endif  // CORO_TYPE_TRAITS_H
