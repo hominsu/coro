@@ -12,27 +12,25 @@ namespace coro::_transform {
 template <typename Func, typename Awaitable>
 CORO_INLINE decltype(auto)
 transform_awaiter<Func, Awaitable>::await_ready() noexcept(
-    noexcept(static_cast<underlying_awaiter_t&&>(awaiter_).await_ready())) {
-  return static_cast<underlying_awaiter_t&&>(awaiter_).await_ready();
+    noexcept(awaiter_.await_ready())) {
+  return awaiter_.await_ready();
 }
 
 template <typename Func, typename Awaitable>
 template <typename Promise>
 CORO_INLINE decltype(auto) transform_awaiter<Func, Awaitable>::await_suspend(
     std::coroutine_handle<Promise>
-        coro) noexcept(noexcept(static_cast<underlying_awaiter_t&&>(awaiter_)
-                                    .await_suspend(coro))) {
-  return static_cast<underlying_awaiter_t&&>(awaiter_).await_suspend(coro);
+        coro) noexcept(noexcept(awaiter_.await_suspend(coro))) {
+  return awaiter_.await_suspend(coro);
 }
 
 template <typename Func, typename Awaitable>
 CORO_INLINE decltype(auto)
 transform_awaiter<Func, Awaitable>::await_resume() noexcept(
-    std::is_nothrow_invocable_v<Func> &&
-    noexcept(std::forward<underlying_awaiter_t>(awaiter_).await_resume()))
+    std::is_nothrow_invocable_v<Func> && noexcept(awaiter_.await_resume()))
   requires std::is_void_v<underlying_await_result_t>
 {
-  std::forward<underlying_awaiter_t>(awaiter_).await_resume();
+  awaiter_.await_resume();
   return std::invoke(std::forward<Func>(func_));
 }
 
@@ -40,12 +38,10 @@ template <typename Func, typename Awaitable>
 CORO_INLINE decltype(auto)
 transform_awaiter<Func, Awaitable>::await_resume() noexcept(
     std::is_nothrow_invocable_v<Func, underlying_await_result_t> &&
-    noexcept(std::forward<underlying_awaiter_t>(awaiter_).await_resume()))
+    noexcept(awaiter_.await_resume()))
   requires(!std::is_void_v<underlying_await_result_t>)
 {
-  return std::invoke(
-      std::forward<Func>(func_),
-      std::forward<underlying_awaiter_t>(awaiter_).await_resume());
+  return std::invoke(std::forward<Func>(func_), awaiter_.await_resume());
 }
 
 template <typename Func, typename Awaitable>

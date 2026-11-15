@@ -145,8 +145,8 @@ template <_slot::object T>
 template <typename... Args>
 CORO_INLINE T& slot<T, false>::construct(Args&&... args) noexcept(
     std::is_nothrow_constructible_v<T, Args...>) {
-  return *::new (static_cast<void*>(std::addressof(value_)))
-      T(std::forward<Args>(args)...);
+  return *::new (const_cast<void*>(static_cast<const volatile void*>(
+      std::addressof(value_)))) T(std::forward<Args>(args)...);
 }
 
 template <_slot::object T>
@@ -156,8 +156,8 @@ CORO_INLINE T& slot<T, false>::construct_with(Func&& func) noexcept(
   static_assert(
       std::is_same_v<std::invoke_result_t<Func>, T>,
       "Return type of func() must be exactly T to permit copy-elision.");
-  return *::new (static_cast<void*>(std::addressof(value_)))
-      T(std::forward<Func>(func)());
+  return *::new (const_cast<void*>(static_cast<const volatile void*>(
+      std::addressof(value_)))) T(std::forward<Func>(func)());
 }
 
 template <_slot::object T>

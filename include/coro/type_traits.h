@@ -17,7 +17,8 @@ using awaiter_t = decltype(utils::get_awaiter(std::declval<Awaitable>()));
 
 template <awaitable Awaitable>
 using awaiter_result_t =
-    decltype(std::declval<awaiter_t<Awaitable>>().await_resume());
+    decltype(std::declval<std::add_lvalue_reference_t<awaiter_t<Awaitable>>>()
+                 .await_resume());
 
 template <typename T>
 using remove_rvalue_reference_t =

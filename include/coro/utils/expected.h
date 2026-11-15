@@ -21,6 +21,11 @@ struct expected {
   expected() noexcept {}
   ~expected() { reset(); }
 
+  expected(const expected&) = delete;
+  expected& operator=(const expected&) = delete;
+  expected(expected&&) = delete;
+  expected& operator=(expected&&) = delete;
+
   void reset() noexcept {
     switch (std::exchange(type, result_type::empty)) {
       case result_type::value:

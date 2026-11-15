@@ -15,7 +15,9 @@ namespace _transform {
 template <typename Func, typename Awaitable>
 class transform_awaiter {
   using underlying_awaiter_t = awaiter_t<Awaitable>;
-  using underlying_await_result_t = awaiter_result_t<underlying_awaiter_t>;
+  using underlying_await_result_t =
+      decltype(std::declval<std::add_lvalue_reference_t<underlying_awaiter_t>>()
+                   .await_resume());
 
  public:
   transform_awaiter(Func&& func, Awaitable&& awaitable) noexcept(
@@ -25,22 +27,19 @@ class transform_awaiter {
       : func_(std::forward<Func>(func)),
         awaiter_(utils::get_awaiter(std::forward<Awaitable>(awaitable))) {}
 
-  decltype(auto) await_ready() noexcept(
-      noexcept(static_cast<underlying_awaiter_t&&>(awaiter_).await_ready()));
+  decltype(auto) await_ready() noexcept(noexcept(awaiter_.await_ready()));
 
   template <typename Promise>
   decltype(auto) await_suspend(std::coroutine_handle<Promise> coro) noexcept(
-      noexcept(
-          static_cast<underlying_awaiter_t&&>(awaiter_).await_suspend(coro)));
+      noexcept(awaiter_.await_suspend(coro)));
 
-  decltype(auto) await_resume() noexcept(
-      std::is_nothrow_invocable_v<Func> &&
-      noexcept(std::forward<underlying_awaiter_t>(awaiter_).await_resume()))
+  decltype(auto) await_resume() noexcept(std::is_nothrow_invocable_v<Func> &&
+                                         noexcept(awaiter_.await_resume()))
     requires std::is_void_v<underlying_await_result_t>;
 
   decltype(auto) await_resume() noexcept(
       std::is_nothrow_invocable_v<Func, underlying_await_result_t> &&
-      noexcept(std::forward<underlying_awaiter_t>(awaiter_).await_resume()))
+      noexcept(awaiter_.await_resume()))
     requires(!std::is_void_v<underlying_await_result_t>);
 
  private:

@@ -103,21 +103,20 @@ using sync_wait_task = _sync_wait_task::sync_wait_task<T, false>::type;
 template <typename T = void>
 using nothrow_sync_wait_task = _sync_wait_task::sync_wait_task<T, true>::type;
 
-template <awaitable Awaitable, typename T = awaiter_result_t<Awaitable&&>>
-sync_wait_task<T> make_sync_wait_task(Awaitable&& awaitable) {
-  return _sync_wait_task::_make_sync_wait_task<false>(
+template <awaitable Awaitable>
+awaiter_result_t<Awaitable&&> sync_wait(Awaitable&& awaitable) {
+  auto task = _sync_wait_task::_make_sync_wait_task<false>(
       std::forward<Awaitable>(awaitable));
-}
-
-template <awaitable Awaitable, typename T = awaiter_result_t<Awaitable&&>>
-nothrow_sync_wait_task<T> make_nothrow_sync_wait_task(Awaitable&& awaitable) {
-  return _sync_wait_task::_make_sync_wait_task<true>(
-      std::forward<Awaitable>(awaitable));
+  sync_manual_reset_event event;
+  task.start(event);
+  event.wait();
+  return std::move(task).result();
 }
 
 template <awaitable Awaitable>
-awaiter_result_t<Awaitable&&> sync_wait(Awaitable&& awaitable) {
-  auto task = coro::make_sync_wait_task(std::forward<Awaitable>(awaitable));
+awaiter_result_t<Awaitable&&> nothrow_sync_wait(Awaitable&& awaitable) {
+  auto task = _sync_wait_task::_make_sync_wait_task<true>(
+      std::forward<Awaitable>(awaitable));
   sync_manual_reset_event event;
   task.start(event);
   event.wait();

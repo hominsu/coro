@@ -19,6 +19,11 @@ struct payload {
   payload() noexcept {}
   ~payload() { reset(); }
 
+  payload(const payload&) = delete;
+  payload& operator=(const payload&) = delete;
+  payload(payload&&) = delete;
+  payload& operator=(payload&&) = delete;
+
   void reset() noexcept {
     switch (std::exchange(type, result_type::empty)) {
       case result_type::value:
