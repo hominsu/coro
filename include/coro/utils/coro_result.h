@@ -1,9 +1,10 @@
 #ifndef CORO_UTILS_CORO_RESULT_H
 #define CORO_UTILS_CORO_RESULT_H
 
+#include <exception>
 #include <type_traits>
+#include <utility>
 
-#include "coro/defs.h"
 #include "expected.h"
 #include "payload.h"
 
@@ -14,7 +15,6 @@ struct result {
   struct type {
     using value_type =
         std::conditional_t<nothrow, payload<T, aligned>, expected<T, aligned>>;
-    using result_type = value_type::result_type;
 
     value_type res;
 
@@ -22,40 +22,19 @@ struct result {
       if constexpr (nothrow) {
         std::terminate();
       } else {
-        res.reset();
-        utils::slot_emplace(res.exception_ptr, std::current_exception());
-        res.type = result_type::exception;
+        res.emplace_exception(std::current_exception());
       }
     }
 
-    decltype(auto) result() & noexcept(nothrow) {
-      if constexpr (!nothrow) {
-        if (res.type == result_type::exception) {
-          std::rethrow_exception(res.exception_ptr.get());
-        }
-      }
-
-      CORO_ASSERT(res.type == result_type::value);
-      return res.value.get();
-    }
-
+    decltype(auto) result() & noexcept(nothrow) { return res.get(); }
     decltype(auto) result() && noexcept(nothrow) {
-      if constexpr (!nothrow) {
-        if (res.type == result_type::exception) {
-          std::rethrow_exception(res.exception_ptr.get());
-        }
-      }
-
-      CORO_ASSERT(res.type == result_type::value);
-      return std::move(res.value).get();
+      return std::move(res).get();
     }
 
     template <typename... Args>
     void set_value(Args&&... args) noexcept(
-        nothrow || std::is_nothrow_constructible_v<T, Args...>) {
-      res.reset();
-      utils::slot_emplace(res.value, std::forward<Args>(args)...);
-      res.type = result_type::value;
+        nothrow || noexcept(res.emplace(std::forward<Args>(args)...))) {
+      res.emplace(std::forward<Args>(args)...);
     }
   };
 };

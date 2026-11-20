@@ -13,41 +13,31 @@ namespace coro::utils {
 template <typename T>
 class awaitable_holder {
   using value_type = payload<T>;
-  using result_type = value_type::result_type;
+  using move_result_type = decltype(std::declval<value_type&&>().get());
 
  public:
   template <typename Awaitable>
     requires std::constructible_from<T, Awaitable&&>
   explicit awaitable_holder(Awaitable&& awaitable) noexcept(
       std::is_nothrow_constructible_v<T, Awaitable&&>) {
-    emplace(std::forward<Awaitable>(awaitable));
+    value_.emplace(std::forward<Awaitable>(awaitable));
   }
 
   awaitable_holder(const awaitable_holder&) = delete;
   awaitable_holder& operator=(const awaitable_holder&) = delete;
 
   awaitable_holder(awaitable_holder&& rhs) noexcept(
-      std::is_nothrow_constructible_v<
-          T, decltype(std::declval<awaitable_holder&&>().get())>)
-    requires std::constructible_from<
-        T, decltype(std::declval<awaitable_holder&&>().get())>;
+      std::is_nothrow_constructible_v<T, move_result_type>)
+    requires std::constructible_from<T, move_result_type>;
 
   awaitable_holder& operator=(awaitable_holder&& rhs) noexcept(
-      std::is_nothrow_constructible_v<
-          T, decltype(std::declval<awaitable_holder&&>().get())>)
-    requires std::constructible_from<
-        T, decltype(std::declval<awaitable_holder&&>().get())>;
+      std::is_nothrow_constructible_v<T, move_result_type>)
+    requires std::constructible_from<T, move_result_type>;
 
   decltype(auto) get() & noexcept;
   decltype(auto) get() const& noexcept;
   decltype(auto) get() && noexcept;
   decltype(auto) get() const&& noexcept;
-
- private:
-  template <typename Awaitable>
-    requires std::constructible_from<T, Awaitable&&>
-  void emplace(Awaitable&& awaitable) noexcept(
-      std::is_nothrow_constructible_v<T, Awaitable&&>);
 
  protected:
   value_type value_;
@@ -56,13 +46,11 @@ class awaitable_holder {
 template <typename T>
 CORO_INLINE
 awaitable_holder<T>::awaitable_holder(awaitable_holder&& rhs) noexcept(
-    std::is_nothrow_constructible_v<
-        T, decltype(std::declval<awaitable_holder&&>().get())>)
-  requires std::constructible_from<
-      T, decltype(std::declval<awaitable_holder&&>().get())>
+    std::is_nothrow_constructible_v<T, move_result_type>)
+  requires std::constructible_from<T, move_result_type>
 {
-  if (rhs.value_.type == result_type::value) {
-    emplace(std::move(rhs).get());
+  if (rhs.value_.has_value()) {
+    value_.emplace(std::move(rhs).get());
     rhs.value_.reset();
   }
 }
@@ -70,14 +58,12 @@ awaitable_holder<T>::awaitable_holder(awaitable_holder&& rhs) noexcept(
 template <typename T>
 CORO_INLINE awaitable_holder<T>&
 awaitable_holder<T>::operator=(awaitable_holder&& rhs) noexcept(
-    std::is_nothrow_constructible_v<
-        T, decltype(std::declval<awaitable_holder&&>().get())>)
-  requires std::constructible_from<
-      T, decltype(std::declval<awaitable_holder&&>().get())>
+    std::is_nothrow_constructible_v<T, move_result_type>)
+  requires std::constructible_from<T, move_result_type>
 {
   if (this != std::addressof(rhs)) {
-    if (rhs.value_.type == result_type::value) {
-      emplace(std::move(rhs).get());
+    if (rhs.value_.has_value()) {
+      value_.emplace(std::move(rhs).get());
       rhs.value_.reset();
     } else {
       value_.reset();
@@ -88,32 +74,22 @@ awaitable_holder<T>::operator=(awaitable_holder&& rhs) noexcept(
 
 template <typename T>
 CORO_FUNC decltype(auto) awaitable_holder<T>::get() & noexcept {
-  return value_.value.get();
+  return value_.get();
 }
 
 template <typename T>
 CORO_FUNC decltype(auto) awaitable_holder<T>::get() const& noexcept {
-  return value_.value.get();
+  return value_.get();
 }
 
 template <typename T>
 CORO_FUNC decltype(auto) awaitable_holder<T>::get() && noexcept {
-  return std::move(value_.value).get();
+  return std::move(value_).get();
 }
 
 template <typename T>
 CORO_FUNC decltype(auto) awaitable_holder<T>::get() const&& noexcept {
-  return std::move(value_.value).get();
-}
-
-template <typename T>
-template <typename Awaitable>
-  requires std::constructible_from<T, Awaitable&&>
-CORO_INLINE void awaitable_holder<T>::emplace(Awaitable&& awaitable) noexcept(
-    std::is_nothrow_constructible_v<T, Awaitable&&>) {
-  value_.reset();
-  slot_emplace(value_.value, std::forward<Awaitable>(awaitable));
-  value_.type = result_type::value;
+  return std::move(value_).get();
 }
 
 }  // namespace coro::utils

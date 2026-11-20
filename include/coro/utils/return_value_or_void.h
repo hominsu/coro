@@ -20,7 +20,7 @@ struct return_void {
 
 template <bool nothrow, bool aligned>
 struct return_void<void, nothrow, aligned> {
-  struct type : result<void, nothrow>::type {
+  struct type : result<void, nothrow, aligned>::type {
     void return_void() noexcept { this->set_value(); }
   };
 };

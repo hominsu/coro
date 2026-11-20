@@ -147,6 +147,15 @@ struct LvalueOnlyAwaitable {
   awaiter operator co_await() && = delete;
 };
 
+TEST(AwaitableHolderTest, PrivatelyDerivedAwaiterCanReadValue) {
+  struct Awaiter : private awaitable_holder<int> {
+    using awaitable_holder<int>::awaitable_holder;
+    int await_resume() { return get(); }
+  };
+
+  EXPECT_EQ(Awaiter(7).await_resume(), 7);
+}
+
 TEST(AwaitableHolderTest, LvalueGetPreservesAwaitability) {
   awaitable_holder<LvalueOnlyAwaitable> holder(LvalueOnlyAwaitable{});
 
