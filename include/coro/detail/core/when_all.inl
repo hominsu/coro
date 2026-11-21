@@ -106,8 +106,6 @@ promise_base<T, Derived>::get_return_object() noexcept {
       static_cast<Derived&>(*this));
 }
 
-// Not CORO_FUNC: its nothrow attribute makes GCC drop the landing pad, so a
-// throw while constructing T calls terminate instead of unhandled_exception.
 template <typename T, bool nothrow>
 template <typename Value>
   requires std::convertible_to<Value, T> && std::constructible_from<T, Value>
