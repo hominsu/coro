@@ -32,10 +32,12 @@ promise_base<T, Derived>::get_return_object() noexcept {
       static_cast<Derived&>(*this));
 }
 
+// Not CORO_FUNC: its nothrow attribute makes GCC drop the landing pad, so a
+// throw while constructing T calls terminate instead of unhandled_exception.
 template <typename T, bool nothrow>
 template <typename Value>
   requires std::convertible_to<Value, T> && std::constructible_from<T, Value>
-CORO_FUNC final_awaiter<T> promise<T, nothrow>::yield_value(
+CORO_INLINE final_awaiter<T> promise<T, nothrow>::yield_value(
     Value&& value) noexcept(nothrow ||
                             std::is_nothrow_constructible_v<T, Value>) {
   this->set_value(std::forward<Value>(value));
