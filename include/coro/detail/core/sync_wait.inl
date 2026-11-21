@@ -45,17 +45,17 @@ CORO_INLINE final_awaiter<T> promise<T, nothrow>::yield_value(
 template <typename T, bool nothrow>
 CORO_FUNC void sync_wait_task<T, nothrow>::type::start(
     sync_manual_reset_event& event) noexcept {
-  this->coro.promise().start(event);
+  this->coro_.promise().start(event);
 }
 
 template <typename T, bool nothrow>
 CORO_INLINE decltype(auto) sync_wait_task<T, nothrow>::type::result() const& {
-  return this->coro.promise().result();
+  return this->coro_.promise().result();
 }
 
 template <typename T, bool nothrow>
 CORO_INLINE decltype(auto) sync_wait_task<T, nothrow>::type::result() const&& {
-  return std::move(this->coro.promise()).result();
+  return std::move(this->coro_.promise()).result();
 }
 
 }  // namespace coro::_sync_wait_task
