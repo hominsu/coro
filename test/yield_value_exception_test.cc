@@ -8,12 +8,8 @@
 
 namespace {
 
-// Distinct from other exceptions so the test checks that this failure, and
-// not some unrelated runtime_error, is what propagates.
 struct move_failure : std::exception {};
 
-// co_yield materializes the prvalue from await_resume without a move, so the
-// first move is the one inside yield_value that constructs the stored result.
 int g_moves = 0;
 
 struct throw_on_move {
