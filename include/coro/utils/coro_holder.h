@@ -13,11 +13,11 @@ class coro_holder {
 
   coro_holder() noexcept = default;
   explicit coro_holder(std::coroutine_handle<promise_type> h) noexcept
-      : coro(h) {}
+      : coro_(h) {}
 
   ~coro_holder() {
-    if (coro) {
-      coro.destroy();
+    if (coro_) {
+      coro_.destroy();
     }
   }
 
@@ -25,19 +25,15 @@ class coro_holder {
   coro_holder& operator=(const coro_holder&) = delete;
 
   coro_holder(coro_holder&& rhs) noexcept
-      : coro(std::exchange(rhs.coro, nullptr)) {}
+      : coro_(std::exchange(rhs.coro_, nullptr)) {}
   coro_holder& operator=(coro_holder&& rhs) noexcept {
-    if (this != std::addressof(rhs)) {
-      if (coro) {
-        coro.destroy();
-      }
-      coro = std::exchange(rhs.coro, nullptr);
-    }
+    coro_holder incoming(std::move(rhs));
+    std::swap(coro_, incoming.coro_);
     return *this;
   }
 
  protected:
-  std::coroutine_handle<promise_type> coro;
+  std::coroutine_handle<promise_type> coro_;
 };
 
 }  // namespace coro::utils

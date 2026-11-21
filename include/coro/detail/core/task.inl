@@ -49,7 +49,7 @@ struct task<T, nothrow>::type::awaiter_base {
 
 template <typename T, bool nothrow>
 CORO_FUNC bool task<T, nothrow>::type::is_ready() const noexcept {
-  return !this->coro || this->coro.done();
+  return !this->coro_ || this->coro_.done();
 }
 
 template <typename T, bool nothrow>
@@ -65,7 +65,7 @@ CORO_INLINE auto task<T, nothrow>::type::operator co_await() const& {
     }
   };
 
-  return awaiter{this->coro};
+  return awaiter{this->coro_};
 }
 
 template <typename T, bool nothrow>
@@ -80,13 +80,13 @@ CORO_INLINE auto task<T, nothrow>::type::operator co_await() const&& {
     }
   };
 
-  return awaiter{this->coro};
+  return awaiter{this->coro_};
 }
 
 template <typename T, bool nothrow>
 CORO_FUNC std::coroutine_handle<typename task<T, nothrow>::type::promise_type>
 task<T, nothrow>::type::get_handle() noexcept {
-  return this->coro;
+  return this->coro_;
 }
 
 }  // namespace coro::_task

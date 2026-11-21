@@ -118,12 +118,12 @@ CORO_INLINE final_awaiter<T> promise<T, nothrow>::yield_value(
 
 template <typename T, bool nothrow>
 CORO_INLINE decltype(auto) when_all_task<T, nothrow>::type::result() const& {
-  return this->coro.promise().result();
+  return this->coro_.promise().result();
 }
 
 template <typename T, bool nothrow>
 CORO_INLINE decltype(auto) when_all_task<T, nothrow>::type::result() const&& {
-  return std::move(this->coro.promise()).result();
+  return std::move(this->coro_.promise()).result();
 }
 
 template <typename T, bool nothrow>
@@ -151,7 +151,7 @@ CORO_INLINE decltype(auto) when_all_task<T, nothrow>::type::non_void_result()
 template <typename T, bool nothrow>
 CORO_FUNC void when_all_task<T, nothrow>::type::start(
     utils::latch& latch) noexcept {
-  this->coro.promise().start(latch);
+  this->coro_.promise().start(latch);
 }
 
 }  // namespace coro::_when_all
