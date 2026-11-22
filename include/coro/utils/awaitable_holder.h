@@ -34,10 +34,10 @@ class awaitable_holder {
       std::is_nothrow_constructible_v<T, move_result_type>)
     requires std::constructible_from<T, move_result_type>;
 
-  decltype(auto) get() & noexcept;
-  decltype(auto) get() const& noexcept;
-  decltype(auto) get() && noexcept;
-  decltype(auto) get() const&& noexcept;
+  decltype(auto) get() & noexcept { return value_.get(); }
+  decltype(auto) get() const& noexcept { return value_.get(); }
+  decltype(auto) get() && noexcept { return std::move(value_).get(); }
+  decltype(auto) get() const&& noexcept { return std::move(value_).get(); }
 
  protected:
   value_type value_;
@@ -70,26 +70,6 @@ awaitable_holder<T>::operator=(awaitable_holder&& rhs) noexcept(
     }
   }
   return *this;
-}
-
-template <typename T>
-CORO_FUNC decltype(auto) awaitable_holder<T>::get() & noexcept {
-  return value_.get();
-}
-
-template <typename T>
-CORO_FUNC decltype(auto) awaitable_holder<T>::get() const& noexcept {
-  return value_.get();
-}
-
-template <typename T>
-CORO_FUNC decltype(auto) awaitable_holder<T>::get() && noexcept {
-  return std::move(value_).get();
-}
-
-template <typename T>
-CORO_FUNC decltype(auto) awaitable_holder<T>::get() const&& noexcept {
-  return std::move(value_).get();
 }
 
 }  // namespace coro::utils
