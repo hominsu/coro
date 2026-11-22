@@ -5,6 +5,11 @@
 # feature-test macro is defined. GCC 14 needs neither adjustment.
 include(CheckCXXSourceCompiles)
 
+set(_coro_saved_cxx_flags "${CMAKE_CXX_FLAGS}")
+set(_coro_saved_exe_linker_flags "${CMAKE_EXE_LINKER_FLAGS}")
+set(CMAKE_CXX_FLAGS "")
+set(CMAKE_EXE_LINKER_FLAGS "")
+
 set(CORO_STDLIB_CXX_FLAGS "")
 set(CORO_STDLIB_DEFINITIONS "")
 
@@ -59,13 +64,27 @@ else ()
     unset(CMAKE_REQUIRED_FLAGS)
 endif ()
 
+set(CMAKE_CXX_FLAGS "${_coro_saved_cxx_flags}")
+set(CMAKE_EXE_LINKER_FLAGS "${_coro_saved_exe_linker_flags}")
+
 set(CORO_STDLIB_PRELUDE "")
 if (NOT CORO_STDLIB_DEFINITIONS STREQUAL "")
     set(CORO_STDLIB_PRELUDE "#define __cpp_lib_reference_from_temporary 202202L
 ")
 endif ()
 
-if (NOT CORO_STDLIB_CXX_FLAGS STREQUAL "")
-    set(CMAKE_CXX_FLAGS "${CORO_STDLIB_CXX_FLAGS}")
-    list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES CMAKE_CXX_FLAGS)
-endif ()
+macro(coro_apply_stdlib_try_compile_flags)
+    if (NOT CORO_STDLIB_CXX_FLAGS STREQUAL "")
+        string(APPEND CMAKE_CXX_FLAGS " ${CORO_STDLIB_CXX_FLAGS}")
+        list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES CMAKE_CXX_FLAGS)
+    endif ()
+endmacro()
+
+function(coro_apply_stdlib_interface target)
+    if (NOT CORO_STDLIB_CXX_FLAGS STREQUAL "")
+        target_compile_options(${target} INTERFACE "${CORO_STDLIB_CXX_FLAGS}")
+    endif ()
+    if (NOT CORO_STDLIB_DEFINITIONS STREQUAL "")
+        target_compile_definitions(${target} INTERFACE "${CORO_STDLIB_DEFINITIONS}")
+    endif ()
+endfunction()

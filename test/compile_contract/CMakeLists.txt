@@ -3,7 +3,8 @@ project(when_all_input_contract LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-include("${CMAKE_CURRENT_LIST_DIR}/../stdlib_flags.cmake")
+include("${CORO_SOURCE_DIR}/cmake/stdlib_flags.cmake")
+coro_apply_stdlib_try_compile_flags()
 
 # Compile real calls: a requires-expression may not instantiate the failing body.
 # Positive controls ensure missing headers/compiler failures cannot produce a
