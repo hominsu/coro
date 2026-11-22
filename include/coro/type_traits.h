@@ -28,6 +28,14 @@ using remove_rvalue_reference_t =
 template <typename T>
 concept reference = std::is_reference_v<T>;
 
+template <typename T, typename U>
+inline constexpr bool reference_converts_from_temporary_v =
+#if defined(__cpp_lib_reference_from_temporary)
+    std::reference_converts_from_temporary_v<T, U>;
+#else
+    __reference_converts_from_temporary(T, U);
+#endif
+
 }  // namespace coro
 
 #endif  // CORO_TYPE_TRAITS_H
