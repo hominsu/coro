@@ -1,0 +1,71 @@
+name: sanitizers
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  asan:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: g++-14 asan/ubsan
+            cc: gcc-14
+            cxx: g++-14
+            packages: g++-14
+            stdlib: ""
+            asan_options: "halt_on_error=1:detect_leaks=1"
+            # ASan instrumentation blocks the tail call symmetric transfer
+            # needs, so this million-iteration case overflows only under GCC.
+            gtest_filter: "-*ManySynchronousCompletionsDoNotOverflowStack"
+          - name: clang++-19 asan/ubsan
+            cc: clang-19
+            cxx: clang++-19
+            packages: clang-19 libc++-19-dev libc++abi-19-dev
+            stdlib: -stdlib=libc++
+            # libc++abi is not instrumented, so exception destroy calls free
+            # on memory allocated by ASan's operator new.
+            asan_options: "halt_on_error=1:detect_leaks=1:alloc_dealloc_mismatch=0"
+            gtest_filter: "*"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install toolchain
+        run: sudo apt-get update && sudo apt-get install -y ${{ matrix.packages }} cmake
+
+      - name: Configure
+        env:
+          STDLIB: ${{ matrix.stdlib }}
+          CC_NAME: ${{ matrix.cc }}
+          CXX_NAME: ${{ matrix.cxx }}
+        run: |
+          set -eu
+          cxx="${CXX_NAME}"
+          if [ -n "${STDLIB}" ]; then
+            cxx="${RUNNER_TEMP}/cxx-with-stdlib"
+            printf '#!/bin/sh\nexec %s %s "$@"\n' "${CXX_NAME}" "${STDLIB}" > "${cxx}"
+            chmod +x "${cxx}"
+          fi
+          san="-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=address,undefined"
+          cmake -S . -B build \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_C_COMPILER="${CC_NAME}" \
+            -DCMAKE_CXX_COMPILER="${cxx}" \
+            -DCMAKE_CXX_FLAGS="${STDLIB} ${san}" \
+            -DCMAKE_EXE_LINKER_FLAGS="${STDLIB} ${san}"
+
+      - name: Build
+        run: cmake --build build -j"$(nproc)"
+
+      - name: Test
+        env:
+          ASAN_OPTIONS: ${{ matrix.asan_options }}
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+          LSAN_OPTIONS: suppressions=${{ github.workspace }}/test/lsan.supp
+          GTEST_FILTER: ${{ matrix.gtest_filter }}
+        run: ctest --test-dir build --output-on-failure

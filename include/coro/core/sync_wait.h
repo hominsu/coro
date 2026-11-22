@@ -104,7 +104,8 @@ template <typename T = void>
 using nothrow_sync_wait_task = _sync_wait_task::sync_wait_task<T, true>::type;
 
 template <awaitable Awaitable>
-awaiter_result_t<Awaitable&&> sync_wait(Awaitable&& awaitable) {
+remove_rvalue_reference_t<awaiter_result_t<Awaitable&&>> sync_wait(
+    Awaitable&& awaitable) {
   auto task = _sync_wait_task::_make_sync_wait_task<false>(
       std::forward<Awaitable>(awaitable));
   sync_manual_reset_event event;
@@ -114,7 +115,8 @@ awaiter_result_t<Awaitable&&> sync_wait(Awaitable&& awaitable) {
 }
 
 template <awaitable Awaitable>
-awaiter_result_t<Awaitable&&> nothrow_sync_wait(Awaitable&& awaitable) {
+remove_rvalue_reference_t<awaiter_result_t<Awaitable&&>> nothrow_sync_wait(
+    Awaitable&& awaitable) {
   auto task = _sync_wait_task::_make_sync_wait_task<true>(
       std::forward<Awaitable>(awaitable));
   sync_manual_reset_event event;
