@@ -4,6 +4,7 @@
 #include <atomic>
 #include <concepts>
 #include <coroutine>
+#include <type_traits>
 #include <utility>
 
 #include "coro/type_traits.h"
@@ -56,6 +57,10 @@ class promise_base {
 
 template <typename T, bool nothrow>
 struct shared_task final {
+  static_assert(
+      !std::is_rvalue_reference_v<T>,
+      "shared_task<T&&> is not supported; use shared_task<T> instead");
+
   class [[nodiscard]] type;
 };
 

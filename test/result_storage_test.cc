@@ -13,15 +13,14 @@ using coro::utils::expected;
 using coro::utils::payload;
 
 template <typename T, typename Value>
-concept can_return = requires(coro::utils::return_value_or_void<T, false> p,
-                              Value&& value) {
-  p.return_value(std::forward<Value>(value));
-};
+concept can_return =
+    requires(coro::utils::return_value_or_void<T, false> p, Value&& value) {
+      p.return_value(std::forward<Value>(value));
+    };
 
 template <typename T>
-concept can_return_braced = requires(coro::utils::return_value_or_void<T, false> p) {
-  p.return_value({42});
-};
+concept can_return_braced = requires(
+    coro::utils::return_value_or_void<T, false> p) { p.return_value({42}); };
 
 static_assert(!can_return<const long&, int>);
 static_assert(!can_return<const long&, long>);
@@ -29,6 +28,7 @@ static_assert(!can_return<const long&, int&>);
 static_assert(can_return<const long&, long&>);
 static_assert(can_return<const long&, const long&>);
 static_assert(!can_return_braced<const long&>);
+static_assert(can_return<long, int>);
 static_assert(can_return_braced<long>);
 
 struct construction_failure {};

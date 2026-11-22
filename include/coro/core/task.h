@@ -3,6 +3,7 @@
 
 #include <concepts>
 #include <coroutine>
+#include <type_traits>
 #include <utility>
 
 #include "coro/type_traits.h"
@@ -50,6 +51,9 @@ class promise_base {
 
 template <typename T, bool nothrow>
 struct task final {
+  static_assert(!std::is_rvalue_reference_v<T>,
+                "task<T&&> is not supported; use task<T> instead");
+
   class [[nodiscard]] type;
 };
 
