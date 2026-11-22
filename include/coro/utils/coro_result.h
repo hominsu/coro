@@ -32,6 +32,9 @@ struct result {
     }
 
     template <typename... Args>
+      requires requires(value_type& storage, Args&&... args) {
+        storage.emplace(std::forward<Args>(args)...);
+      }
     void set_value(Args&&... args) noexcept(
         nothrow || noexcept(res.emplace(std::forward<Args>(args)...))) {
       res.emplace(std::forward<Args>(args)...);
