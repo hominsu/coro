@@ -27,9 +27,6 @@ target_include_directories(${PROJECT_NAME} INTERFACE
         $<INSTALL_INTERFACE:include>
 )
 
-include(${PROJECT_SOURCE_DIR}/cmake/stdlib_flags.cmake)
-coro_apply_stdlib_interface(${PROJECT_NAME})
-
 if (${PROJECT_NAME_UPPER}_BUILD_EXAMPLES OR ${PROJECT_NAME_UPPER}_BUILD_BENCHMARKS OR ${PROJECT_NAME_UPPER}_BUILD_TESTS)
     # compile in release by default
     if (NOT CMAKE_BUILD_TYPE)

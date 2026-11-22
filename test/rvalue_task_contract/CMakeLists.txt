@@ -3,10 +3,8 @@ project(rvalue_reference_task_contract LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-include("${CORO_SOURCE_DIR}/cmake/stdlib_flags.cmake")
-coro_apply_stdlib_try_compile_flags()
 
-set(headers "${CORO_STDLIB_PRELUDE}
+set(headers "
 #include \"${CORO_SOURCE_DIR}/include/coro/core/task.h\"
 #include \"${CORO_SOURCE_DIR}/include/coro/core/shared_task.h\"
 ")
