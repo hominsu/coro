@@ -28,9 +28,10 @@ struct return_void<void, nothrow, aligned> {
 template <typename T, bool nothrow, bool aligned>
 struct return_value_or_void {
   struct type : result<T, nothrow, aligned>::type {
-    template <typename Value = T>
+    template <typename Value = std::conditional_t<std::is_reference_v<T>, void, T>>
       requires std::convertible_to<Value, T> &&
-               std::constructible_from<T, Value>
+               std::constructible_from<T, Value> &&
+               (!std::reference_converts_from_temporary_v<T, Value>)
     void return_value(Value&& value) noexcept(
         std::is_nothrow_constructible_v<T, Value>) {
       this->set_value(std::forward<Value>(value));
