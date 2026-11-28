@@ -118,31 +118,14 @@ CORO_FUNC shared_task<T, nothrow>::type::type(const type& lhs) noexcept
 template <typename T, bool nothrow>
 CORO_FUNC shared_task<T, nothrow>::type&
 shared_task<T, nothrow>::type::operator=(type&& rhs) noexcept {
-  if (this != std::addressof(rhs)) {
-    if (coro_) {
-      destroy();
-    }
-    coro_ = std::exchange(rhs.coro_, nullptr);
-  }
-
+  type(std::move(rhs)).swap(*this);
   return *this;
 }
 
 template <typename T, bool nothrow>
 CORO_FUNC shared_task<T, nothrow>::type&
-shared_task<T, nothrow>::type::operator=(const type& lhs) noexcept {
-  if (this != std::addressof(lhs)) {
-    if (coro_ != lhs.coro_) {
-      if (coro_) {
-        destroy();
-      }
-      coro_ = lhs.coro_;
-      if (coro_) {
-        lhs.coro_.promise().add_ref();
-      }
-    }
-  }
-
+shared_task<T, nothrow>::type::operator=(const type& rhs) noexcept {
+  type(rhs).swap(*this);
   return *this;
 }
 

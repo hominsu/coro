@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <memory>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -297,6 +298,80 @@ TYPED_TEST(SharedTaskContractTest,
         event.set();
         co_return;
       }()));
+}
+
+TYPED_TEST(SharedTaskContractTest,
+           MoveAssignFromFrameOwnedByLhsYieldsInnerValue) {
+  using int_shared_task = TypeParam::template shared_task_t<int>;
+
+  int_shared_task* slot = nullptr;
+  auto inner = []() -> int_shared_task { co_return 42; };
+  auto outer = [&](int_shared_task p) -> int_shared_task {
+    slot = &p;
+    co_return co_await p;
+  };
+
+  int_shared_task t = outer(inner());
+  EXPECT_EQ(coro::sync_wait(t), 42);
+  t = std::move(*slot);
+  EXPECT_EQ(coro::sync_wait(t), 42);
+}
+
+TYPED_TEST(SharedTaskContractTest,
+           CopyAssignFromFrameOwnedByLhsYieldsInnerValue) {
+  using int_shared_task = TypeParam::template shared_task_t<int>;
+
+  int_shared_task* slot = nullptr;
+  auto inner = []() -> int_shared_task { co_return 42; };
+  auto outer = [&](int_shared_task p) -> int_shared_task {
+    slot = &p;
+    co_return co_await p;
+  };
+
+  int_shared_task t = outer(inner());
+  EXPECT_EQ(coro::sync_wait(t), 42);
+  t = *slot;
+  EXPECT_EQ(coro::sync_wait(t), 42);
+}
+
+TYPED_TEST(SharedTaskContractTest, SelfMoveAssignThenAwaitYieldsValue) {
+  using int_shared_task = TypeParam::template shared_task_t<int>;
+
+  auto lifetime = std::make_shared<int>(42);
+  std::weak_ptr<int> weak = lifetime;
+  auto make_value = [](std::shared_ptr<int> value) -> int_shared_task {
+    co_return *value;
+  };
+
+  int_shared_task t = make_value(std::move(lifetime));
+  int_shared_task& ref = t;
+  t = std::move(ref);
+
+  EXPECT_FALSE(weak.expired());
+  EXPECT_EQ(coro::sync_wait(t), 42);
+
+  t = int_shared_task{};
+  EXPECT_TRUE(weak.expired());
+}
+
+TYPED_TEST(SharedTaskContractTest, SelfCopyAssignThenAwaitYieldsValue) {
+  using int_shared_task = TypeParam::template shared_task_t<int>;
+
+  auto lifetime = std::make_shared<int>(42);
+  std::weak_ptr<int> weak = lifetime;
+  auto make_value = [](std::shared_ptr<int> value) -> int_shared_task {
+    co_return *value;
+  };
+
+  int_shared_task t = make_value(std::move(lifetime));
+  const int_shared_task& ref = t;
+  t = ref;
+
+  EXPECT_FALSE(weak.expired());
+  EXPECT_EQ(coro::sync_wait(t), 42);
+
+  t = int_shared_task{};
+  EXPECT_TRUE(weak.expired());
 }
 
 }  // namespace

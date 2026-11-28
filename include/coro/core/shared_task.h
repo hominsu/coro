@@ -89,7 +89,7 @@ class shared_task<T, nothrow>::type final {
   type(const type& lhs) noexcept;
 
   type& operator=(type&& rhs) noexcept;
-  type& operator=(const type& lhs) noexcept;
+  type& operator=(const type& rhs) noexcept;
 
   void swap(type& lhs) noexcept;
 
