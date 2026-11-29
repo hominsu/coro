@@ -68,7 +68,8 @@ struct promise final : promise_base<T>,
 template <typename T, bool nothrow>
 class task<T, nothrow>::type final
     : public utils::coro_holder<promise<T, nothrow>> {
-  struct awaiter_base;
+  template <bool rvalue>
+  class awaiter;
 
  public:
   using promise_type = promise<T, nothrow>;
@@ -80,8 +81,12 @@ class task<T, nothrow>::type final
 
   [[nodiscard]] bool is_ready() const noexcept;
 
-  auto operator co_await() const&;
-  auto operator co_await() const&&;
+  template <typename Self>
+    requires(!std::is_volatile_v<std::remove_reference_t<Self>>)
+  auto operator co_await(this Self&& self) {
+    constexpr bool rvalue = !std::is_lvalue_reference_v<Self>;
+    return awaiter<rvalue>{self.coro_};
+  }
 
   std::coroutine_handle<promise_type> get_handle() noexcept;
 };

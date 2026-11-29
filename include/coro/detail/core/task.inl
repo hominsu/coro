@@ -31,56 +31,38 @@ promise<T, nothrow>::get_return_object() noexcept {
 }
 
 template <typename T, bool nothrow>
-struct task<T, nothrow>::type::awaiter_base {
-  explicit awaiter_base(std::coroutine_handle<promise_type> h) noexcept
-      : coro(h) {}
+template <bool rvalue>
+class task<T, nothrow>::type::awaiter {
+ public:
+  explicit awaiter(std::coroutine_handle<promise_type> h) noexcept : coro_(h) {}
 
   [[nodiscard]] bool await_ready() const noexcept {
-    return !coro || coro.done();
+    return !coro_ || coro_.done();
   }
 
   std::coroutine_handle<> await_suspend(std::coroutine_handle<> h) noexcept {
-    coro.promise().set_continuation(h);
-    return coro;
+    coro_.promise().set_continuation(h);
+    return coro_;
   }
 
-  std::coroutine_handle<promise_type> coro;
+  decltype(auto) await_resume() {
+    if (!coro_) {
+      throw utils::broken_promise{};
+    }
+    if constexpr (rvalue) {
+      return std::move(coro_.promise()).result();
+    } else {
+      return coro_.promise().result();
+    }
+  }
+
+ private:
+  std::coroutine_handle<promise_type> coro_;
 };
 
 template <typename T, bool nothrow>
 CORO_FUNC bool task<T, nothrow>::type::is_ready() const noexcept {
   return !this->coro_ || this->coro_.done();
-}
-
-template <typename T, bool nothrow>
-CORO_INLINE auto task<T, nothrow>::type::operator co_await() const& {
-  struct awaiter : awaiter_base {
-    using awaiter_base::awaiter_base;
-
-    decltype(auto) await_resume() {
-      if (!this->coro) {
-        throw utils::broken_promise{};
-      }
-      return this->coro.promise().result();
-    }
-  };
-
-  return awaiter{this->coro_};
-}
-
-template <typename T, bool nothrow>
-CORO_INLINE auto task<T, nothrow>::type::operator co_await() const&& {
-  struct awaiter : awaiter_base {
-    using awaiter_base::awaiter_base;
-    decltype(auto) await_resume() {
-      if (!this->coro) {
-        throw utils::broken_promise{};
-      }
-      return std::move(this->coro.promise()).result();
-    }
-  };
-
-  return awaiter{this->coro_};
 }
 
 template <typename T, bool nothrow>
