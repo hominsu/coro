@@ -41,7 +41,7 @@ class promise_base {
 
   bool is_ready() const noexcept;
   void add_ref() noexcept;
-  bool try_detach() noexcept;
+  [[nodiscard]] bool release_ref() noexcept;
   bool try_await(waiter_node* waiter, std::coroutine_handle<> h);
 
  private:
@@ -88,8 +88,7 @@ class shared_task<T, nothrow>::type final {
   type(type&& rhs) noexcept;
   type(const type& lhs) noexcept;
 
-  type& operator=(type&& rhs) noexcept;
-  type& operator=(const type& rhs) noexcept;
+  type& operator=(type other) noexcept;
 
   void swap(type& lhs) noexcept;
 
@@ -98,12 +97,7 @@ class shared_task<T, nothrow>::type final {
 
   auto operator co_await() const;
 
-  friend bool operator==(const type& lhs, const type& rhs) noexcept {
-    return lhs.coro_ == rhs.coro_;
-  }
-  friend bool operator!=(const type& lhs, const type& rhs) noexcept {
-    return !(lhs == rhs);
-  }
+  friend bool operator==(const type&, const type&) noexcept = default;
   friend void swap(type& a, type& b) noexcept { a.swap(b); }
 
  private:
