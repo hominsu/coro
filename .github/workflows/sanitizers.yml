@@ -5,7 +5,7 @@ on:
   pull_request:
 
 jobs:
-  asan:
+  sanitize:
     name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
     strategy:
@@ -17,7 +17,10 @@ jobs:
             cxx: g++-14
             packages: g++-14
             stdlib: ""
+            build_type: Debug
+            sanitizer: "-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=address,undefined"
             asan_options: "halt_on_error=1:detect_leaks=1"
+            tsan_options: ""
             # ASan instrumentation blocks the tail call symmetric transfer
             # needs, so this million-iteration case overflows only under GCC.
             gtest_filter: "-*ManySynchronousCompletionsDoNotOverflowStack"
@@ -26,9 +29,36 @@ jobs:
             cxx: clang++-19
             packages: clang-19 libc++-19-dev libc++abi-19-dev
             stdlib: -stdlib=libc++
+            build_type: Debug
+            sanitizer: "-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=address,undefined"
             # libc++abi is not instrumented, so exception destroy calls free
             # on memory allocated by ASan's operator new.
             asan_options: "halt_on_error=1:detect_leaks=1:alloc_dealloc_mismatch=0"
+            tsan_options: ""
+            gtest_filter: "*"
+          - name: g++-14 tsan
+            cc: gcc-14
+            cxx: g++-14
+            packages: g++-14
+            stdlib: ""
+            build_type: RelWithDebInfo
+            sanitizer: "-fsanitize=thread -fno-omit-frame-pointer"
+            asan_options: ""
+            tsan_options: "halt_on_error=1"
+            # GCC's TSan instrumentation blocks the tail call that
+            # task::await_suspend uses for symmetric transfer, so the
+            # million-iteration case overflows. Clang still tail-calls,
+            # and shared_task resumes with a normal call, so both stay on.
+            gtest_filter: "-TaskContractTest/*.ManySynchronousCompletionsDoNotOverflowStack"
+          - name: clang++-19 tsan
+            cc: clang-19
+            cxx: clang++-19
+            packages: clang-19 libc++-19-dev libc++abi-19-dev
+            stdlib: -stdlib=libc++
+            build_type: RelWithDebInfo
+            sanitizer: "-fsanitize=thread -fno-omit-frame-pointer"
+            asan_options: ""
+            tsan_options: "halt_on_error=1"
             gtest_filter: "*"
     steps:
       - uses: actions/checkout@v4
@@ -43,6 +73,8 @@ jobs:
           STDLIB: ${{ matrix.stdlib }}
           CC_NAME: ${{ matrix.cc }}
           CXX_NAME: ${{ matrix.cxx }}
+          BUILD_TYPE: ${{ matrix.build_type }}
+          SANITIZER: ${{ matrix.sanitizer }}
         run: |
           set -eu
           cxx="${CXX_NAME}"
@@ -51,13 +83,12 @@ jobs:
             printf '#!/bin/sh\nexec %s %s "$@"\n' "${CXX_NAME}" "${STDLIB}" > "${cxx}"
             chmod +x "${cxx}"
           fi
-          san="-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=address,undefined"
           cmake -S . -B build \
-            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_BUILD_TYPE="${BUILD_TYPE}" \
             -DCMAKE_C_COMPILER="${CC_NAME}" \
             -DCMAKE_CXX_COMPILER="${cxx}" \
-            -DCMAKE_CXX_FLAGS="${STDLIB} ${san}" \
-            -DCMAKE_EXE_LINKER_FLAGS="${STDLIB} ${san}"
+            -DCMAKE_CXX_FLAGS="${STDLIB} ${SANITIZER}" \
+            -DCMAKE_EXE_LINKER_FLAGS="${STDLIB} ${SANITIZER}"
 
       - name: Build
         run: cmake --build build -j"$(nproc)"
@@ -67,5 +98,6 @@ jobs:
           ASAN_OPTIONS: ${{ matrix.asan_options }}
           UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
           LSAN_OPTIONS: suppressions=${{ github.workspace }}/test/lsan.supp
+          TSAN_OPTIONS: ${{ matrix.tsan_options }}
           GTEST_FILTER: ${{ matrix.gtest_filter }}
         run: ctest --test-dir build --output-on-failure
