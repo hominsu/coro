@@ -61,7 +61,7 @@ CORO_INLINE bool promise_base<T>::try_await(waiter_node* waiter,
   if (constexpr void* const started_no_waiters = nullptr;
       old_waiters == not_started &&
       waiters_.compare_exchange_strong(old_waiters, started_no_waiters,
-                                       std::memory_order_relaxed)) {
+                                       std::memory_order_acquire)) {
     h.resume();
     old_waiters = waiters_.load(std::memory_order_acquire);
   }
