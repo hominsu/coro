@@ -47,8 +47,8 @@ CORO_FUNC void promise_base<T>::add_ref() noexcept {
 }
 
 template <typename T>
-CORO_FUNC bool promise_base<T>::try_detach() noexcept {
-  return ref_cnt_.fetch_sub(1, std::memory_order_acq_rel) != 1;
+CORO_FUNC bool promise_base<T>::release_ref() noexcept {
+  return ref_cnt_.fetch_sub(1, std::memory_order_acq_rel) == 1;
 }
 
 template <typename T>
@@ -117,15 +117,8 @@ CORO_FUNC shared_task<T, nothrow>::type::type(const type& lhs) noexcept
 
 template <typename T, bool nothrow>
 CORO_FUNC shared_task<T, nothrow>::type&
-shared_task<T, nothrow>::type::operator=(type&& rhs) noexcept {
-  type(std::move(rhs)).swap(*this);
-  return *this;
-}
-
-template <typename T, bool nothrow>
-CORO_FUNC shared_task<T, nothrow>::type&
-shared_task<T, nothrow>::type::operator=(const type& rhs) noexcept {
-  type(rhs).swap(*this);
+shared_task<T, nothrow>::type::operator=(type other) noexcept {
+  swap(other);
   return *this;
 }
 
@@ -168,10 +161,8 @@ CORO_INLINE auto shared_task<T, nothrow>::type::operator co_await() const {
 
 template <typename T, bool nothrow>
 CORO_FUNC void shared_task<T, nothrow>::type::destroy() noexcept {
-  if (coro_) {
-    if (!coro_.promise().try_detach()) {
-      coro_.destroy();
-    }
+  if (coro_ && coro_.promise().release_ref()) {
+    coro_.destroy();
   }
 }
 
