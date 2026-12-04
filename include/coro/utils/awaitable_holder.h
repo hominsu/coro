@@ -17,7 +17,9 @@ class awaitable_holder {
 
  public:
   template <typename Awaitable>
-    requires std::constructible_from<T, Awaitable&&>
+    requires requires(value_type& storage, Awaitable&& awaitable) {
+      storage.emplace(std::forward<Awaitable>(awaitable));
+    }
   explicit awaitable_holder(Awaitable&& awaitable) noexcept(
       std::is_nothrow_constructible_v<T, Awaitable&&>) {
     value_.emplace(std::forward<Awaitable>(awaitable));
@@ -32,7 +34,9 @@ class awaitable_holder {
 
   awaitable_holder& operator=(awaitable_holder&& rhs) noexcept(
       std::is_nothrow_constructible_v<T, move_result_type>)
-    requires std::constructible_from<T, move_result_type>;
+    requires std::constructible_from<T, move_result_type> &&
+             (std::is_reference_v<T> ||
+              std::is_nothrow_move_constructible_v<T>);
 
   decltype(auto) get() & noexcept { return value_.get(); }
   decltype(auto) get() const& noexcept { return value_.get(); }
@@ -59,14 +63,19 @@ template <typename T>
 CORO_INLINE awaitable_holder<T>&
 awaitable_holder<T>::operator=(awaitable_holder&& rhs) noexcept(
     std::is_nothrow_constructible_v<T, move_result_type>)
-  requires std::constructible_from<T, move_result_type>
+  requires std::constructible_from<T, move_result_type> &&
+           (std::is_reference_v<T> || std::is_nothrow_move_constructible_v<T>)
 {
   if (this != std::addressof(rhs)) {
-    if (rhs.value_.has_value()) {
+    if (!rhs.value_.has_value()) {
+      value_.reset();
+    } else if constexpr (std::is_reference_v<T>) {
       value_.emplace(std::move(rhs).get());
       rhs.value_.reset();
     } else {
-      value_.reset();
+      T incoming(std::move(rhs).get());
+      rhs.value_.reset();
+      value_.emplace(std::move(incoming));
     }
   }
   return *this;

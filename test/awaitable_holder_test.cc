@@ -4,6 +4,7 @@
 
 #include <concepts>
 #include <coroutine>
+#include <memory>
 #include <type_traits>
 #include <utility>
 
@@ -95,6 +96,15 @@ struct Weird {
 static_assert(std::constructible_from<awaitable_holder<Weird>, int>);
 static_assert(!std::is_move_constructible_v<awaitable_holder<Weird>>);
 static_assert(!std::is_move_assignable_v<awaitable_holder<Weird>>);
+static_assert(!std::is_constructible_v<awaitable_holder<const long&>, int>);
+static_assert(!std::is_constructible_v<awaitable_holder<const long&>, int&>);
+static_assert(!std::is_constructible_v<awaitable_holder<const long&>, int&&>);
+static_assert(std::is_constructible_v<awaitable_holder<const long&>, long&>);
+static_assert(
+    std::is_constructible_v<awaitable_holder<const long&>, const long&>);
+static_assert(std::is_constructible_v<awaitable_holder<int&&>, int>);
+static_assert(std::is_move_assignable_v<awaitable_holder<int&>>);
+static_assert(std::is_move_assignable_v<awaitable_holder<int&&>>);
 static_assert(std::constructible_from<awaitable_holder<movable_value>, int>);
 static_assert(std::is_move_constructible_v<awaitable_holder<movable_value>>);
 static_assert(std::is_move_assignable_v<awaitable_holder<movable_value>>);
@@ -123,11 +133,11 @@ static_assert(noexcept(
 static_assert(
     noexcept(std::declval<awaitable_holder<nothrow_movable>&>() =
                  std::declval<awaitable_holder<nothrow_movable>&&>()));
+static_assert(std::is_move_assignable_v<awaitable_holder<nothrow_movable>>);
 static_assert(noexcept(awaitable_holder<throwing_move>(1)));
 static_assert(!noexcept(
     awaitable_holder(std::declval<awaitable_holder<throwing_move>&&>())));
-static_assert(!noexcept(std::declval<awaitable_holder<throwing_move>&>() =
-                            std::declval<awaitable_holder<throwing_move>&&>()));
+static_assert(!std::is_move_assignable_v<awaitable_holder<throwing_move>>);
 
 struct LvalueOnlyAwaitable {
   bool awaited = false;
@@ -203,12 +213,12 @@ TEST(AwaitableHolderTest, MoveAssignIntoEmptyTarget) {
     EXPECT_EQ(target.get().value, 1);
     EXPECT_EQ(sink.get().value, 2);
     EXPECT_EQ(tracked_value::value_construction_count, 2);
-    EXPECT_EQ(tracked_value::move_construction_count, 2);
-    EXPECT_EQ(tracked_value::destruction_count, 2);
+    EXPECT_EQ(tracked_value::move_construction_count, 3);
+    EXPECT_EQ(tracked_value::destruction_count, 3);
     EXPECT_EQ(tracked_value::active_count(), 2);
   }
 
-  EXPECT_EQ(tracked_value::destruction_count, 4);
+  EXPECT_EQ(tracked_value::destruction_count, 5);
   EXPECT_EQ(tracked_value::active_count(), 0);
 }
 
@@ -223,12 +233,12 @@ TEST(AwaitableHolderTest, MoveAssignReplacesExistingValue) {
 
     EXPECT_EQ(target.get().value, 1);
     EXPECT_EQ(tracked_value::value_construction_count, 2);
-    EXPECT_EQ(tracked_value::move_construction_count, 1);
-    EXPECT_EQ(tracked_value::destruction_count, 2);
+    EXPECT_EQ(tracked_value::move_construction_count, 2);
+    EXPECT_EQ(tracked_value::destruction_count, 3);
     EXPECT_EQ(tracked_value::active_count(), 1);
   }
 
-  EXPECT_EQ(tracked_value::destruction_count, 3);
+  EXPECT_EQ(tracked_value::destruction_count, 4);
   EXPECT_EQ(tracked_value::active_count(), 0);
 }
 
@@ -270,6 +280,22 @@ TEST(AwaitableHolderTest, SelfMoveAssignmentIsNoOp) {
 
   EXPECT_EQ(tracked_value::destruction_count, 1);
   EXPECT_EQ(tracked_value::active_count(), 0);
+}
+
+TEST(AwaitableHolderTest, MoveAssignFromHolderOwnedByTarget) {
+  struct node {
+    int value = 0;
+    std::unique_ptr<awaitable_holder<node>> next;
+  };
+
+  awaitable_holder<node> root(node{1, nullptr});
+  root.get().next =
+      std::make_unique<awaitable_holder<node>>(node{2, nullptr});
+
+  root = std::move(*root.get().next);
+
+  EXPECT_EQ(root.get().value, 2);
+  EXPECT_EQ(root.get().next, nullptr);
 }
 
 TEST(AwaitableHolderTest, ReferencePayloadAliasesOriginalObject) {

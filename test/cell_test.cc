@@ -41,7 +41,7 @@ TEST(CellTest, RawPtrAndPtrAccessInPlaceObject) {
   EXPECT_EQ(*c.ptr(), 42);
 
   const auto& cc = c;
-  EXPECT_EQ(*cc.raw_ptr(), 42);
+  EXPECT_EQ(cc.raw_ptr(), cc.ptr());
   EXPECT_EQ(*cc.ptr(), 42);
 }
 

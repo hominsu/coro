@@ -115,7 +115,11 @@ class slot<R, aligned> {
   slot() noexcept : value_(nullptr) {}
   ~slot() {}
 
-  [[maybe_unused]] R construct(R value) noexcept;
+  template <typename U>
+    requires std::convertible_to<U&&, R> && std::constructible_from<R, U&&> &&
+             (!coro::reference_converts_from_temporary_v<R, U&&>)
+  [[maybe_unused]] R construct(U&& value) noexcept(
+      std::is_nothrow_constructible_v<R, U&&>);
 
   template <typename Func>
     requires _slot::invocable_r_exactly<Func, R>
@@ -184,8 +188,13 @@ CORO_INLINE T& slot<T, true>::construct_with(Func&& func) noexcept(
 }
 
 template <coro::reference R, bool aligned>
-CORO_FUNC R slot<R, aligned>::construct(R value) noexcept {
-  value_ = std::addressof(value);
+template <typename U>
+  requires std::convertible_to<U&&, R> && std::constructible_from<R, U&&> &&
+           (!coro::reference_converts_from_temporary_v<R, U&&>)
+CORO_INLINE R slot<R, aligned>::construct(U&& value) noexcept(
+    std::is_nothrow_constructible_v<R, U&&>) {
+  R bound(std::forward<U>(value));
+  value_ = std::addressof(bound);
   return get();
 }
 
