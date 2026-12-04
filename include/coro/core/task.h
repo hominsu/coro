@@ -46,7 +46,7 @@ class promise_base {
   void set_continuation(std::coroutine_handle<> continuation) noexcept;
 
  private:
-  std::coroutine_handle<> continuation_{std::noop_coroutine()};
+  std::coroutine_handle<> continuation_{};
 };
 
 template <typename T, bool nothrow>
