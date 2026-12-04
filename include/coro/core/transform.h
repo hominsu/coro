@@ -1,7 +1,9 @@
 #ifndef CORO_CORE_TRANSFORM_H
 #define CORO_CORE_TRANSFORM_H
 
+#include <concepts>
 #include <coroutine>
+#include <type_traits>
 #include <utility>
 
 #include "coro/defs.h"
@@ -76,9 +78,10 @@ template <typename Func>
 struct transform_adopt {
   CORO_NO_UNIQUE_ADDRESS Func func;
 
-  explicit transform_adopt(Func&& func) noexcept(
-      std::is_nothrow_move_constructible_v<Func>)
-      : func(std::forward<Func>(func)) {}
+  template <typename F>
+  explicit transform_adopt(std::in_place_t, F&& f) noexcept(
+      std::is_nothrow_constructible_v<Func, F&&>)
+      : func(std::forward<F>(f)) {}
 };
 
 }  // namespace _transform
@@ -91,8 +94,10 @@ CORO_NOINLINE auto transform(Func&& func, Awaitable&& awaitable) {
 }
 
 template <typename Func>
+  requires std::constructible_from<std::decay_t<Func>, Func&&>
 CORO_NOINLINE auto transform(Func&& func) {
-  return _transform::transform_adopt<Func>{std::forward<Func>(func)};
+  return _transform::transform_adopt<std::decay_t<Func>>{
+      std::in_place, std::forward<Func>(func)};
 }
 
 template <awaitable Awaitable, typename Func>

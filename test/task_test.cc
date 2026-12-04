@@ -258,6 +258,34 @@ TYPED_TEST(TaskContractTest, TaskOfIntSupportsTransformPipeOperator) {
   }
 }
 
+TYPED_TEST(TaskContractTest, TransformAdaptorCopiesLvalueCallable) {
+  using int_task = TypeParam::template task_t<int>;
+  auto one = []() -> int_task { co_return 1; };
+
+  struct Add {
+    int delta;
+    int operator()(int value) const { return value + delta; }
+  };
+
+  Add add{2};
+  const auto owned = coro::transform(add);
+  const auto borrowed = coro::transform(std::ref(add));
+  add.delta = 8;
+
+  EXPECT_EQ(coro::sync_wait(one() | owned), 3);
+  EXPECT_EQ(coro::sync_wait(one() | borrowed), 9);
+}
+
+TYPED_TEST(TaskContractTest, TransformAdaptorMovesRvalueCallable) {
+  using int_task = TypeParam::template task_t<int>;
+  auto one = []() -> int_task { co_return 1; };
+
+  auto adaptor = coro::transform(
+      [delta = std::make_unique<int>(2)](int value) { return value + *delta; });
+
+  EXPECT_EQ(coro::sync_wait(one() | std::move(adaptor)), 3);
+}
+
 TYPED_TEST(TaskContractTest, ChainedTransformPipeOperations) {
   using string_task = TypeParam::template task_t<std::string>;
   using namespace std::string_literals;
