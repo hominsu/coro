@@ -3,6 +3,8 @@
 
 #include <atomic>
 
+#include "coro/defs.h"
+
 namespace coro {
 
 class async_manual_reset_event {
@@ -20,7 +22,7 @@ class async_manual_reset_event {
 
   bool is_set() const noexcept;
 
-  awaiter operator co_await() const noexcept;
+  awaiter operator co_await() const noexcept CORO_LIFETIMEBOUND;
 
   void set() noexcept;
   void reset() noexcept;

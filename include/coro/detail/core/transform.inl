@@ -46,7 +46,8 @@ transform_awaiter<Func, Awaitable>::await_resume() noexcept(
 
 template <typename Func, typename Awaitable>
 CORO_INLINE transform_awaiter<const Func&, const Awaitable&>
-transform_awaitable<Func, Awaitable>::operator co_await() const& {
+transform_awaitable<Func, Awaitable>::operator co_await() const&
+    CORO_LIFETIMEBOUND {
   return {func_, awaitable_};
 }
 
@@ -58,7 +59,8 @@ transform_awaitable<Func, Awaitable>::operator co_await() & {
 
 template <typename Func, typename Awaitable>
 CORO_INLINE transform_awaiter<Func&&, Awaitable&&>
-transform_awaitable<Func, Awaitable>::operator co_await() && {
+transform_awaitable<Func, Awaitable>::operator co_await() &&
+    CORO_LIFETIMEBOUND {
   return {std::move(func_), std::move(awaitable_)};
 }
 

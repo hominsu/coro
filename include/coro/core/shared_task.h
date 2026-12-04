@@ -93,7 +93,7 @@ class shared_task<T, nothrow>::type final {
   void swap(type& lhs) noexcept;
 
   [[nodiscard]] bool is_ready() const noexcept;
-  [[nodiscard]] auto when_ready() const noexcept;
+  [[nodiscard]] auto when_ready() const noexcept CORO_LIFETIMEBOUND;
 
   auto operator co_await() const;
 

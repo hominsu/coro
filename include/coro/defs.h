@@ -57,6 +57,22 @@ static constexpr std::size_t kCachelineSize =
 #define CORO_ERASE CORO_INLINE CORO_ATTR_VISIBILITY_HIDDEN
 #define CORO_ERASE_NOINLINE CORO_NOINLINE CORO_ATTR_VISIBILITY_HIDDEN
 
+#if defined(__has_cpp_attribute)
+#if __has_cpp_attribute(clang::lifetimebound)
+#define CORO_LIFETIMEBOUND [[clang::lifetimebound]]
+#else
+#define CORO_LIFETIMEBOUND
+#endif
+#if __has_cpp_attribute(clang::lifetime_capture_by)
+#define CORO_LIFETIME_CAPTURE_BY(x) [[clang::lifetime_capture_by(x)]]
+#else
+#define CORO_LIFETIME_CAPTURE_BY(x)
+#endif
+#else
+#define CORO_LIFETIMEBOUND
+#define CORO_LIFETIME_CAPTURE_BY(x)
+#endif
+
 #if defined(__GXX_RTTI) || defined(__cpp_rtti) || \
     (defined(_MSC_VER) && defined(_CPPRTTI))
 #define CORO_HAS_RTTI 1

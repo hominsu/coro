@@ -51,7 +51,8 @@ CORO_FUNC void async_manual_reset_event::reset() noexcept {
 }
 
 CORO_INLINE async_manual_reset_event::awaiter
-async_manual_reset_event::operator co_await() const noexcept {
+async_manual_reset_event::operator co_await() const noexcept
+    CORO_LIFETIMEBOUND {
   return awaiter{*this};
 }
 

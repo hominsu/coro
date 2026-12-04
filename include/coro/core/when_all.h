@@ -79,7 +79,7 @@ struct when_all_ready_awaitable<std::tuple<Tasks...>> final {
           tasks_(std::forward<value_type>(rhs.tasks_)) {}
 
     auto operator co_await() & noexcept;
-    auto operator co_await() && noexcept;
+    auto operator co_await() && noexcept CORO_LIFETIMEBOUND;
 
    private:
     bool is_ready() const noexcept { return latch_.is_ready(); }
@@ -111,7 +111,7 @@ struct when_all_ready_awaitable<Container> final {
     type& operator=(const type&) = delete;
 
     auto operator co_await() & noexcept;
-    auto operator co_await() && noexcept;
+    auto operator co_await() && noexcept CORO_LIFETIMEBOUND;
 
    private:
     bool is_ready() const noexcept { return latch_.is_ready(); }
