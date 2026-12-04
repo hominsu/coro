@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <type_traits>
@@ -346,5 +347,20 @@ TYPED_TEST(TaskContractTest, RvalueAwaitMovesMoveOnlyResult) {
   EXPECT_EQ(*value, 42);
   EXPECT_FALSE(stored);
 }
+
+#ifndef NDEBUG
+coro::task<> AwaitSameTaskTwice() {
+  coro::async_manual_reset_event event;
+  auto make = [](coro::async_manual_reset_event& gate) -> coro::task<> {
+    co_await gate;
+  };
+  auto t = make(event);
+  co_await coro::when_all_ready(std::ref(t), std::ref(t));
+}
+
+TEST(TaskDeathTest, AwaitingTheSameTaskTwiceConcurrentlyAborts) {
+  EXPECT_DEATH(coro::sync_wait(AwaitSameTaskTwice()), "!continuation_");
+}
+#endif
 
 }  // namespace

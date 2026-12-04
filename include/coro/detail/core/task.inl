@@ -15,12 +15,14 @@ template <typename Promise>
   requires std::derived_from<Promise, promise_base<T>>
 CORO_FUNC std::coroutine_handle<> final_awaiter<T>::await_suspend(
     std::coroutine_handle<Promise> coro) const noexcept {
-  return coro.promise().continuation_;
+  const auto c = coro.promise().continuation_;
+  return c ? c : std::noop_coroutine();
 }
 
 template <typename T>
 CORO_FUNC void promise_base<T>::set_continuation(
     const std::coroutine_handle<> continuation) noexcept {
+  CORO_ASSERT(!continuation_);
   continuation_ = continuation;
 }
 
