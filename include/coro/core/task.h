@@ -88,7 +88,8 @@ class task<T, nothrow>::type final
     return awaiter<rvalue>{self.coro_};
   }
 
-  std::coroutine_handle<promise_type> get_handle() noexcept;
+  std::coroutine_handle<promise_type> get_handle() noexcept
+      CORO_LIFETIMEBOUND;
 };
 
 }  // namespace _task

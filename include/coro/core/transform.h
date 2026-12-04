@@ -61,9 +61,11 @@ class transform_awaitable {
       std::is_nothrow_constructible_v<Awaitable, A&&>)
       : func_(std::forward<F>(f)), awaitable_(std::forward<A>(a)) {}
 
-  transform_awaiter<const Func&, const Awaitable&> operator co_await() const&;
+  transform_awaiter<const Func&, const Awaitable&> operator co_await()
+      const& CORO_LIFETIMEBOUND;
   transform_awaiter<Func&, Awaitable&> operator co_await() &;
-  transform_awaiter<Func&&, Awaitable&&> operator co_await() &&;
+  transform_awaiter<Func&&, Awaitable&&> operator co_await()
+      && CORO_LIFETIMEBOUND;
 
  private:
   CORO_NO_UNIQUE_ADDRESS Func func_;

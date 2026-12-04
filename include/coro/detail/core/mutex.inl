@@ -71,7 +71,7 @@ CORO_FUNC bool mutex::try_lock() noexcept {
                                         std::memory_order_relaxed);
 }
 
-CORO_FUNC auto mutex::lock() noexcept {
+CORO_FUNC auto mutex::lock() noexcept CORO_LIFETIMEBOUND {
   struct awaiter : awaiter_base {
     using awaiter_base::awaiter_base;
 
@@ -81,7 +81,7 @@ CORO_FUNC auto mutex::lock() noexcept {
   return awaiter{*this};
 }
 
-CORO_FUNC auto mutex::scoped_lock() noexcept {
+CORO_FUNC auto mutex::scoped_lock() noexcept CORO_LIFETIMEBOUND {
   struct awaiter : awaiter_base {
     using awaiter_base::awaiter_base;
 

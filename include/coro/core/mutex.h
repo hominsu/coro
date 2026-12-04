@@ -4,6 +4,8 @@
 #include <atomic>
 #include <mutex>
 
+#include "coro/defs.h"
+
 namespace coro {
 
 class mutex {
@@ -14,8 +16,8 @@ class mutex {
   ~mutex();
 
   bool try_lock() noexcept;
-  auto lock() noexcept;
-  auto scoped_lock() noexcept;
+  auto lock() noexcept CORO_LIFETIMEBOUND;
+  auto scoped_lock() noexcept CORO_LIFETIMEBOUND;
   void unlock() noexcept;
 
  private:

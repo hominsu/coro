@@ -5,6 +5,8 @@
 #include <coroutine>
 #include <utility>
 
+#include "coro/defs.h"
+
 namespace coro::utils {
 
 namespace detail {
@@ -45,7 +47,7 @@ decltype(auto) get_awaiter(T&& value) noexcept(
 template <typename T>
   requires(!detail::has_member_co_awaiter<T> &&
            !detail::has_free_co_awaiter<T> && detail::is_awaiter<T>)
-T&& get_awaiter(T&& value) noexcept {
+T&& get_awaiter(T&& value CORO_LIFETIMEBOUND) noexcept {
   return std::forward<T>(value);
 }
 
