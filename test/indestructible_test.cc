@@ -78,6 +78,23 @@ struct explicitly_move_constructible {
       explicitly_move_constructible&&) noexcept = default;
 };
 
+struct destruction_probe {
+  inline static int destruction_count = 0;
+
+  ~destruction_probe() { ++destruction_count; }
+};
+
+constexpr indestructible<int> kConstexprValue{1};
+constexpr indestructible<int> kConstexprDefault{};
+
+static_assert(*kConstexprValue == 1);
+static_assert(*kConstexprValue.get() == 1);
+static_assert(kConstexprValue.operator->() == kConstexprValue.get());
+static_assert(*kConstexprDefault == 0);
+
+static_assert(std::is_trivially_destructible_v<indestructible<int>>);
+static_assert(!std::is_trivially_destructible_v<indestructible<std::string>>);
+
 static_assert(std::constructible_from<indestructible<int>, int>);
 static_assert(std::constructible_from<indestructible<lvalue_ref_and_move_probe>,
                                       int&, std::unique_ptr<int>>);
@@ -94,6 +111,15 @@ static_assert(
     std::is_nothrow_constructible_v<indestructible<no_default_ctor>, int>);
 static_assert(!std::is_nothrow_constructible_v<indestructible<no_default_ctor>,
                                                std::string>);
+
+TEST(IndestructibleTest, ContainedDestructorDoesNotRun) {
+  destruction_probe::destruction_count = 0;
+  {
+    indestructible<destruction_probe> value;
+    (void)value;
+  }
+  EXPECT_EQ(destruction_probe::destruction_count, 0);
+}
 
 TEST(IndestructibleTest, AccessorsExposeContainedMap) {
   indestructible<std::map<std::string, int>> data{

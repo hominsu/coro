@@ -158,6 +158,10 @@ struct throwing_default_construct {
   throwing_default_construct() noexcept(false) {}
 };
 
+struct throwing_ref_conversion {
+  operator int&() noexcept(false);
+};
+
 struct unconstructible_argument {};
 
 struct wrong_factory {
@@ -197,6 +201,18 @@ static_assert(can_construct<default_slot_t<int>, int>);
 static_assert(!can_construct<default_slot_t<int>, unconstructible_argument>);
 static_assert(can_construct<aligned_slot_t<int>, int>);
 static_assert(!can_construct<aligned_slot_t<int>, unconstructible_argument>);
+static_assert(can_construct<default_slot_t<const long&>, long&>);
+static_assert(can_construct<default_slot_t<const long&>, const long&>);
+static_assert(can_construct<aligned_slot_t<const long&>, long&>);
+static_assert(can_construct<default_slot_t<int&&>, int&&>);
+static_assert(!can_construct<default_slot_t<const long&>, int>);
+static_assert(!can_construct<default_slot_t<const long&>, int&>);
+static_assert(!can_construct<default_slot_t<const long&>, int&&>);
+static_assert(!can_construct<aligned_slot_t<const long&>, int&>);
+static_assert(!can_construct<aligned_slot_t<const long&>, int>);
+static_assert(!can_emplace<default_slot_t<const long&>, int&>);
+static_assert(!can_emplace<aligned_slot_t<const long&>, int&>);
+static_assert(can_emplace<default_slot_t<const long&>, long&>);
 static_assert(can_emplace<default_slot_t<int>, int>);
 static_assert(!can_emplace<default_slot_t<int>, unconstructible_argument>);
 static_assert(can_emplace<aligned_slot_t<int>, int>);
@@ -243,6 +259,10 @@ static_assert(std::is_same_v<decltype(std::declval<default_slot_t<void>&>()
 static_assert(noexcept(std::declval<default_slot_t<int>&>().construct(1)));
 static_assert(!noexcept(
     std::declval<default_slot_t<throwing_default_construct>&>().construct()));
+static_assert(noexcept(std::declval<default_slot_t<long&>&>().construct(
+    std::declval<long&>())));
+static_assert(!noexcept(std::declval<default_slot_t<int&>&>().construct(
+    std::declval<throwing_ref_conversion&>())));
 static_assert(
     noexcept(std::declval<default_slot_t<int>&>().construct_with(&make_int)));
 static_assert(!noexcept(

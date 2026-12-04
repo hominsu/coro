@@ -31,6 +31,22 @@ static_assert(!can_return_braced<const long&>);
 static_assert(can_return<long, int>);
 static_assert(can_return_braced<long>);
 
+template <typename Storage, typename... Args>
+concept can_emplace = requires(Storage& storage, Args&&... args) {
+  storage.emplace(std::forward<Args>(args)...);
+};
+
+static_assert(!can_emplace<payload<const long&>, int&>);
+static_assert(!can_emplace<payload<const long&, true>, int&>);
+static_assert(!can_emplace<expected<const long&>, int&>);
+static_assert(!can_emplace<expected<const long&, true>, int&>);
+static_assert(!can_emplace<payload<const long&>, int>);
+static_assert(!can_emplace<expected<const long&>, int>);
+static_assert(can_emplace<payload<const long&>, long&>);
+static_assert(can_emplace<payload<const long&, true>, const long&>);
+static_assert(can_emplace<expected<const long&>, long&>);
+static_assert(can_emplace<expected<const long&, true>, const long&>);
+
 struct construction_failure {};
 
 struct tracked_value {
