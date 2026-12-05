@@ -66,7 +66,7 @@ struct promise final : promise_base<T>,
 };
 
 template <typename T, bool nothrow>
-class task<T, nothrow>::type final
+class CORO_AWAIT_ELIDABLE task<T, nothrow>::type final
     : public utils::coro_holder<promise<T, nothrow>> {
   template <bool rvalue>
   class awaiter;

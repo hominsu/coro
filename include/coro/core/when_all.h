@@ -279,7 +279,7 @@ auto when_all_ready(Container awaitables) {
 }
 
 template <_when_all::awaitable_input... Awaitables>
-auto when_all(Awaitables&&... awaitables) {
+auto when_all(Awaitables&&... awaitables CORO_AWAIT_ELIDABLE_ARG) {
   return transform(
       []<typename Tuple>(Tuple&& task_tuple) {
         return std::apply(
