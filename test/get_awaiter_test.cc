@@ -73,6 +73,29 @@ struct MinimalAwaiter {
   int await_resume() noexcept { return 3; }
 };
 
+struct ExplicitBool {
+  explicit operator bool() const noexcept { return true; }
+};
+
+struct ExplicitReadyAwaiter : MinimalAwaiter {
+  ExplicitBool await_ready() const noexcept { return {}; }
+};
+
+struct NotCondition {
+  bool operator!() const noexcept { return false; }
+};
+
+struct InvalidReadyAwaiter : MinimalAwaiter {
+  NotCondition await_ready() const noexcept { return {}; }
+};
+
+template <typename Result>
+struct SuspendResultAwaiter : MinimalAwaiter {
+  Result await_suspend(std::coroutine_handle<>) noexcept;
+};
+
+struct TestPromise;
+
 template <typename T>
 concept can_get_awaiter =
     requires(T&& value) { coro::utils::get_awaiter(std::forward<T>(value)); };
@@ -81,6 +104,16 @@ static_assert(can_get_awaiter<MemberAwaitable>);
 static_assert(can_get_awaiter<FreeAwaitable>);
 static_assert(can_get_awaiter<MinimalAwaiter&>);
 static_assert(!can_get_awaiter<NotAwaitable>);
+static_assert(can_get_awaiter<ExplicitReadyAwaiter>);
+static_assert(!can_get_awaiter<InvalidReadyAwaiter>);
+static_assert(can_get_awaiter<SuspendResultAwaiter<void>>);
+static_assert(can_get_awaiter<SuspendResultAwaiter<bool>>);
+static_assert(can_get_awaiter<SuspendResultAwaiter<std::coroutine_handle<>>>);
+static_assert(
+    can_get_awaiter<SuspendResultAwaiter<std::coroutine_handle<TestPromise>>>);
+static_assert(!can_get_awaiter<SuspendResultAwaiter<int>>);
+static_assert(!can_get_awaiter<SuspendResultAwaiter<bool&>>);
+static_assert(!can_get_awaiter<SuspendResultAwaiter<std::coroutine_handle<>&>>);
 
 static_assert(std::is_same_v<decltype(coro::utils::get_awaiter(
                                  std::declval<MinimalAwaiter&>())),
@@ -131,6 +164,10 @@ TEST(GetAwaiterTest, PreservesValueCategoryForMemberOperatorCoAwait) {
 
   EXPECT_EQ(coro::sync_wait(rvalue_run()), 7);
   EXPECT_TRUE(awaitable.rvalue_used);
+}
+
+TEST(GetAwaiterTest, SyncWaitAcceptsExplicitBoolAwaitReady) {
+  EXPECT_EQ(coro::sync_wait(ExplicitReadyAwaiter{}), 3);
 }
 
 TEST(GetAwaiterTest, ReturnsExistingAwaiterObject) {
