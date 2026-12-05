@@ -103,20 +103,23 @@ CORO_NOINLINE auto transform(Func&& func) {
 
 template <awaitable Awaitable, typename Func>
 CORO_NOINLINE decltype(auto) operator|(
-    Awaitable&& awaitable, _transform::transform_adopt<Func>&& adopt) {
+    Awaitable&& awaitable CORO_AWAIT_ELIDABLE_ARG,
+    _transform::transform_adopt<Func>&& adopt) {
   return transform(std::forward<Func>(adopt.func),
                    std::forward<Awaitable>(awaitable));
 }
 
 template <awaitable Awaitable, typename Func>
 CORO_NOINLINE decltype(auto) operator|(
-    Awaitable&& awaitable, const _transform::transform_adopt<Func>& adopt) {
+    Awaitable&& awaitable CORO_AWAIT_ELIDABLE_ARG,
+    const _transform::transform_adopt<Func>& adopt) {
   return transform(adopt.func, std::forward<Awaitable>(awaitable));
 }
 
 template <awaitable Awaitable, typename Func>
 CORO_NOINLINE decltype(auto) operator|(
-    Awaitable&& awaitable, _transform::transform_adopt<Func>& adopt) {
+    Awaitable&& awaitable CORO_AWAIT_ELIDABLE_ARG,
+    _transform::transform_adopt<Func>& adopt) {
   return transform(adopt.func, std::forward<Awaitable>(awaitable));
 }
 
