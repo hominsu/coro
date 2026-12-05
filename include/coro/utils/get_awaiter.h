@@ -3,6 +3,7 @@
 
 #include <concepts>
 #include <coroutine>
+#include <type_traits>
 #include <utility>
 
 #include "coro/defs.h"
@@ -22,10 +23,22 @@ concept has_free_co_awaiter = requires(T&& t) {
 };
 
 template <typename T>
+inline constexpr bool is_coroutine_handle_v = false;
+
+template <typename Promise>
+inline constexpr bool
+    is_coroutine_handle_v<std::coroutine_handle<Promise>> = true;
+
+template <typename T>
+concept await_suspend_result =
+    std::same_as<T, void> || std::same_as<T, bool> ||
+    is_coroutine_handle_v<std::remove_cv_t<T>>;
+
+template <typename T>
 concept is_awaiter = requires(T&& t, std::coroutine_handle<> h) {
-  { t.await_ready() } -> std::convertible_to<bool>;
-  { t.await_suspend(h) };
-  { t.await_resume() };
+  (t.await_ready() ? 0 : 1);
+  { t.await_suspend(h) } -> await_suspend_result;
+  t.await_resume();
 };
 
 }  // namespace detail
