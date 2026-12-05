@@ -36,6 +36,19 @@ jobs:
             asan_options: "halt_on_error=1:detect_leaks=1:alloc_dealloc_mismatch=0"
             tsan_options: ""
             gtest_filter: "*"
+          - name: clang++-20 asan/ubsan
+            cc: clang-20
+            cxx: clang++-20
+            packages: clang-20 libc++-20-dev libc++abi-20-dev
+            stdlib: -stdlib=libc++
+            # RelWithDebInfo is -O2. Await-elision does not run at -O0, so a
+            # Debug build would leave the when_all_ready escape test green
+            # even if the attribute were put back.
+            build_type: RelWithDebInfo
+            sanitizer: "-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=address,undefined"
+            asan_options: "halt_on_error=1:detect_leaks=1:alloc_dealloc_mismatch=0"
+            tsan_options: ""
+            gtest_filter: "*"
           - name: g++-14 tsan
             cc: gcc-14
             cxx: g++-14
@@ -125,3 +138,8 @@ jobs:
 
       - name: Build
         run: cmake --build build -j"$(nproc)"
+
+      - name: Test
+        env:
+          LSAN_OPTIONS: suppressions=${{ github.workspace }}/test/lsan.supp
+        run: ctest --test-dir build --output-on-failure

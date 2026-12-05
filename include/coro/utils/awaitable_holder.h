@@ -17,10 +17,21 @@ class awaitable_holder {
 
  public:
   template <typename Awaitable>
-    requires requires(value_type& storage, Awaitable&& awaitable) {
-      storage.emplace(std::forward<Awaitable>(awaitable));
-    }
+    requires(!std::is_reference_v<T>) &&
+            requires(value_type& storage, Awaitable&& awaitable) {
+              storage.emplace(std::forward<Awaitable>(awaitable));
+            }
   explicit awaitable_holder(Awaitable&& awaitable) noexcept(
+      std::is_nothrow_constructible_v<T, Awaitable&&>) {
+    value_.emplace(std::forward<Awaitable>(awaitable));
+  }
+
+  template <typename Awaitable>
+    requires std::is_reference_v<T> &&
+             requires(value_type& storage, Awaitable&& awaitable) {
+               storage.emplace(std::forward<Awaitable>(awaitable));
+             }
+  explicit awaitable_holder(Awaitable&& awaitable CORO_LIFETIMEBOUND) noexcept(
       std::is_nothrow_constructible_v<T, Awaitable&&>) {
     value_.emplace(std::forward<Awaitable>(awaitable));
   }

@@ -50,7 +50,7 @@ class transform_awaiter {
 };
 
 template <typename Func, typename Awaitable>
-class transform_awaitable {
+class CORO_AWAIT_ELIDABLE transform_awaitable {
   static_assert(!std::is_lvalue_reference_v<Func>);
   static_assert(!std::is_lvalue_reference_v<Awaitable>);
 
@@ -87,7 +87,8 @@ struct transform_adopt {
 }  // namespace _transform
 
 template <typename Func, awaitable Awaitable>
-CORO_NOINLINE auto transform(Func&& func, Awaitable&& awaitable) {
+CORO_NOINLINE auto transform(Func&& func,
+                            Awaitable&& awaitable CORO_AWAIT_ELIDABLE_ARG) {
   return _transform::transform_awaitable<std::remove_cvref_t<Func>,
                                          std::remove_cvref_t<Awaitable>>(
       std::forward<Func>(func), std::forward<Awaitable>(awaitable));

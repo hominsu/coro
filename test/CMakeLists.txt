@@ -27,6 +27,8 @@ add_test(NAME when_all_input_compile_test
         -B ${CMAKE_CURRENT_BINARY_DIR}/compile_contract
         -DCORO_SOURCE_DIR=${PROJECT_SOURCE_DIR}
         -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
+        "-DCMAKE_CXX_FLAGS=${CMAKE_CXX_FLAGS}"
+        "-DCMAKE_EXE_LINKER_FLAGS=${CMAKE_EXE_LINKER_FLAGS}"
 )
 set_tests_properties(when_all_input_compile_test PROPERTIES TIMEOUT 60)
 
@@ -36,5 +38,7 @@ add_test(NAME rvalue_reference_task_compile_test
         -B ${CMAKE_CURRENT_BINARY_DIR}/rvalue_task_contract
         -DCORO_SOURCE_DIR=${PROJECT_SOURCE_DIR}
         -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
+        "-DCMAKE_CXX_FLAGS=${CMAKE_CXX_FLAGS}"
+        "-DCMAKE_EXE_LINKER_FLAGS=${CMAKE_EXE_LINKER_FLAGS}"
 )
 set_tests_properties(rvalue_reference_task_compile_test PROPERTIES TIMEOUT 60)
