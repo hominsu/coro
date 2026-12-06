@@ -83,7 +83,7 @@ class CORO_AWAIT_ELIDABLE task<T, nothrow>::type final
 
   template <typename Self>
     requires(!std::is_volatile_v<std::remove_reference_t<Self>>)
-  auto operator co_await(this Self&& self) {
+  auto operator co_await(this Self&& self CORO_LIFETIMEBOUND) {
     constexpr bool rvalue = !std::is_lvalue_reference_v<Self>;
     return awaiter<rvalue>{self.coro_};
   }
