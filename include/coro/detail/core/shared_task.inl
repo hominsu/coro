@@ -144,7 +144,8 @@ CORO_FUNC auto shared_task<T, nothrow>::type::when_ready() const noexcept {
 }
 
 template <typename T, bool nothrow>
-CORO_INLINE auto shared_task<T, nothrow>::type::operator co_await() const {
+CORO_INLINE auto shared_task<T, nothrow>::type::operator co_await() const
+    CORO_LIFETIMEBOUND {
   struct awaiter : awaiter_base {
     using awaiter_base::awaiter_base;
 

@@ -42,3 +42,16 @@ add_test(NAME rvalue_reference_task_compile_test
         "-DCMAKE_EXE_LINKER_FLAGS=${CMAKE_EXE_LINKER_FLAGS}"
 )
 set_tests_properties(rvalue_reference_task_compile_test PROPERTIES TIMEOUT 60)
+
+if (CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    add_test(NAME dangling_contract_test
+            COMMAND ${CMAKE_COMMAND}
+            -S ${CMAKE_CURRENT_SOURCE_DIR}/dangling_contract
+            -B ${CMAKE_CURRENT_BINARY_DIR}/dangling_contract
+            -DCORO_SOURCE_DIR=${PROJECT_SOURCE_DIR}
+            -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
+            "-DCMAKE_CXX_FLAGS=${CMAKE_CXX_FLAGS}"
+            "-DCMAKE_EXE_LINKER_FLAGS=${CMAKE_EXE_LINKER_FLAGS}"
+    )
+    set_tests_properties(dangling_contract_test PROPERTIES TIMEOUT 120)
+endif ()

@@ -95,7 +95,7 @@ class shared_task<T, nothrow>::type final {
   [[nodiscard]] bool is_ready() const noexcept;
   [[nodiscard]] auto when_ready() const noexcept CORO_LIFETIMEBOUND;
 
-  auto operator co_await() const;
+  auto operator co_await() const CORO_LIFETIMEBOUND;
 
   friend bool operator==(const type&, const type&) noexcept = default;
   friend void swap(type& a, type& b) noexcept { a.swap(b); }
