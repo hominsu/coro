@@ -9,6 +9,7 @@
 
 #include "coro/core/sync_wait.h"
 #include "coro/core/task.h"
+#include "coro/coro.h"
 #include "coro/core/when_all.h"
 
 namespace {
@@ -80,6 +81,65 @@ coro::task<int> stored_awaits() {
   co_return sum;
 }
 
+constexpr auto identity = [](int x) { return x; };
+
+coro::task<int> transform_awaits() {
+  int sum = 0;
+  for (int i = 0; i < 8; ++i) {
+    sum += co_await coro::transform(identity, counted_leaf(1));
+  }
+  co_return sum;
+}
+
+coro::task<int> when_all_direct_awaits() {
+  int sum = 0;
+  for (int i = 0; i < 8; ++i) {
+    sum += std::get<0>(co_await coro::when_all(counted_leaf(1)));
+  }
+  co_return sum;
+}
+
+coro::task<int> when_all_stored_awaits() {
+  int sum = 0;
+  for (int i = 0; i < 8; ++i) {
+    auto task = counted_leaf(1);
+    sum += std::get<0>(co_await coro::when_all(std::move(task)));
+  }
+  co_return sum;
+}
+
+// Clang before 23 does not look through the parentheses that
+// co_await (task | adaptor) needs, so pipes elide only from Clang 23.
+#if __clang_major__ >= 23
+#define CORO_TEST_PIPE_ELISION 1
+
+coro::task<int> pipe_rvalue_adaptor_awaits() {
+  int sum = 0;
+  for (int i = 0; i < 8; ++i) {
+    sum += co_await (counted_leaf(1) | coro::transform(identity));
+  }
+  co_return sum;
+}
+
+coro::task<int> pipe_lvalue_adaptor_awaits() {
+  auto adaptor = coro::transform(identity);
+  int sum = 0;
+  for (int i = 0; i < 8; ++i) {
+    sum += co_await (counted_leaf(1) | adaptor);
+  }
+  co_return sum;
+}
+
+coro::task<int> pipe_const_adaptor_awaits() {
+  const auto adaptor = coro::transform(identity);
+  int sum = 0;
+  for (int i = 0; i < 8; ++i) {
+    sum += co_await (counted_leaf(1) | adaptor);
+  }
+  co_return sum;
+}
+#endif
+
 template <typename F>
 std::uint64_t allocations_of(F&& make) {
   g_allocs = 0;
@@ -95,6 +155,27 @@ TEST(AwaitElision, DirectCoAwaitAllocatesFewerFramesThanStoredTask) {
   const auto stored = allocations_of(stored_awaits);
   EXPECT_LT(direct, stored);
 }
+
+TEST(AwaitElision, TransformAllocatesLikeDirectCoAwait) {
+  EXPECT_EQ(allocations_of(transform_awaits), allocations_of(direct_awaits));
+}
+
+TEST(AwaitElision, DirectWhenAllAllocatesFewerFramesThanStoredTask) {
+  EXPECT_LT(allocations_of(when_all_direct_awaits),
+            allocations_of(when_all_stored_awaits));
+}
+
+#ifdef CORO_TEST_PIPE_ELISION
+TEST(AwaitElision, PipeAllocatesLikeDirectCoAwait) {
+  const auto direct = allocations_of(direct_awaits);
+  EXPECT_EQ(allocations_of(pipe_rvalue_adaptor_awaits), direct)
+      << "task | transform(f)";
+  EXPECT_EQ(allocations_of(pipe_lvalue_adaptor_awaits), direct)
+      << "task | adaptor";
+  EXPECT_EQ(allocations_of(pipe_const_adaptor_awaits), direct)
+      << "task | const adaptor";
+}
+#endif
 
 }  // namespace
 
