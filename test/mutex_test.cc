@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <array>
+#include <thread>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -242,6 +244,78 @@ TYPED_TEST(MutexContractTest, QueuedWaitersHandleLateArrivalAfterCachePrimed) {
   EXPECT_EQ((std::vector{1, 2, 3, 4}), completion_order);
   EXPECT_EQ(active_count, 0);
   EXPECT_EQ(peak_active_count, 1);
+}
+
+
+TYPED_TEST(MutexContractTest, ImmediateUnlocksDrainWaitersInOrder) {
+  using void_task = TypeParam::template task_t<>;
+
+  coro::mutex mutex;
+  ASSERT_TRUE(mutex.try_lock());
+  const auto caller = std::this_thread::get_id();
+  int next = 0;
+  auto create_waiter = [&](int id) -> void_task {
+    [[maybe_unused]] const auto lock = co_await mutex.scoped_lock();
+    EXPECT_EQ(std::this_thread::get_id(), caller);
+    EXPECT_EQ(next, id);
+    ++next;
+  };
+
+  std::array<void_task, 64> waiters;
+  for (int i = 0; i < static_cast<int>(waiters.size()); ++i) {
+    waiters[i] = create_waiter(i);
+    waiters[i].get_handle().resume();
+    EXPECT_FALSE(waiters[i].get_handle().done());
+  }
+
+  mutex.unlock();
+
+  EXPECT_EQ(next, static_cast<int>(waiters.size()));
+  for (auto& waiter : waiters) {
+    EXPECT_TRUE(waiter.get_handle().done());
+  }
+  ASSERT_TRUE(mutex.try_lock());
+  mutex.unlock();
+}
+
+TYPED_TEST(MutexContractTest, NestedGuardReleaseDefersWaiterOnAnotherMutex) {
+  using void_task = TypeParam::template task_t<>;
+
+  coro::mutex a;
+  coro::mutex b;
+  ASSERT_TRUE(a.try_lock());
+  ASSERT_TRUE(b.try_lock());
+  const auto caller = std::this_thread::get_id();
+  std::vector<int> order;
+  auto wait_on_b = [&]() -> void_task {
+    [[maybe_unused]] const auto lock = co_await b.scoped_lock();
+    EXPECT_EQ(std::this_thread::get_id(), caller);
+    order.push_back(3);
+  };
+  auto release_b = [&]() -> void_task {
+    [[maybe_unused]] const auto lock = co_await a.scoped_lock();
+    EXPECT_EQ(std::this_thread::get_id(), caller);
+    {
+      coro::lock_guard guard(b, std::adopt_lock);
+      order.push_back(1);
+    }
+    order.push_back(2);
+  };
+  auto b_waiter = wait_on_b();
+  auto a_waiter = release_b();
+  b_waiter.get_handle().resume();
+  a_waiter.get_handle().resume();
+  EXPECT_TRUE(order.empty());
+
+  a.unlock();
+
+  EXPECT_EQ((std::vector{1, 2, 3}), order);
+  EXPECT_TRUE(a_waiter.get_handle().done());
+  EXPECT_TRUE(b_waiter.get_handle().done());
+  ASSERT_TRUE(a.try_lock());
+  a.unlock();
+  ASSERT_TRUE(b.try_lock());
+  b.unlock();
 }
 
 }  // namespace

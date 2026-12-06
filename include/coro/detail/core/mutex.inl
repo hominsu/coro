@@ -123,7 +123,44 @@ CORO_FUNC void mutex::unlock() noexcept {
   CORO_ASSERT(head != nullptr);
 
   waiters_ = head->next_;
-  head->coro_.resume();
+
+  struct pending_handoffs {
+    awaiter_base* first = nullptr;
+    awaiter_base* last = nullptr;
+    bool draining = false;
+  };
+  static thread_local pending_handoffs pending;
+
+  if (pending.draining) {
+    // The waiter is detached from the mutex queue; reuse its link.
+    head->next_ = nullptr;
+    if (pending.last != nullptr) {
+      pending.last->next_ = head;
+    } else {
+      pending.first = head;
+    }
+    pending.last = head;
+    return;
+  }
+
+  pending.draining = true;
+  auto h = head->coro_;
+  for (;;) {
+    // Resuming can destroy the awaiter or the mutex.
+    // Do not access either after this call.
+    h.resume();
+
+    auto* next = pending.first;
+    if (next == nullptr) {
+      break;
+    }
+    pending.first = next->next_;
+    if (pending.first == nullptr) {
+      pending.last = nullptr;
+    }
+    h = next->coro_;
+  }
+  pending.draining = false;
 }
 
 }  // namespace coro
