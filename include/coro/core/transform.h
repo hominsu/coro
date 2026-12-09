@@ -87,9 +87,11 @@ struct transform_adopt {
 }  // namespace _transform
 
 template <typename Func, awaitable Awaitable>
+  requires std::constructible_from<std::decay_t<Func>, Func&&> &&
+           std::constructible_from<std::remove_cvref_t<Awaitable>, Awaitable&&>
 CORO_NOINLINE auto transform(Func&& func,
                             Awaitable&& awaitable CORO_AWAIT_ELIDABLE_ARG) {
-  return _transform::transform_awaitable<std::remove_cvref_t<Func>,
+  return _transform::transform_awaitable<std::decay_t<Func>,
                                          std::remove_cvref_t<Awaitable>>(
       std::forward<Func>(func), std::forward<Awaitable>(awaitable));
 }
