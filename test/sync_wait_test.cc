@@ -80,4 +80,55 @@ TEST(SyncWaitTest, RvalueMemberAwaiterDoesNotDangle) {
   EXPECT_EQ(from_nothrow, kText);
 }
 
+struct ExplicitReady {
+  explicit operator bool() const noexcept { return true; }
+};
+
+struct ConversionAwaiter {
+  ExplicitReady await_ready() & noexcept { return {}; }
+  void await_suspend(std::coroutine_handle<>) & noexcept {}
+  int await_resume() & noexcept { return 42; }
+};
+
+struct MemberConversion {
+  ConversionAwaiter operator co_await() && noexcept { return {}; }
+};
+
+struct AdlConversion {
+  friend ConversionAwaiter operator co_await(AdlConversion&&) noexcept {
+    return {};
+  }
+};
+
+struct InvalidMemberConversion : ConversionAwaiter {
+  int operator co_await() const noexcept { return 0; }
+};
+
+struct InvalidAdlConversion : ConversionAwaiter {
+  friend int operator co_await(InvalidAdlConversion&&) noexcept {
+    return 0;
+  }
+};
+
+struct NonDestructibleAwaiter : ConversionAwaiter {
+  ~NonDestructibleAwaiter() = delete;
+};
+
+struct NonDestructibleConversion : ConversionAwaiter {
+  NonDestructibleAwaiter operator co_await() const noexcept;
+};
+
+static_assert(coro::awaitable<MemberConversion>);
+static_assert(coro::awaitable<AdlConversion>);
+static_assert(!coro::awaitable<MemberConversion&>);
+static_assert(!coro::awaitable<AdlConversion&>);
+static_assert(!coro::awaitable<InvalidMemberConversion>);
+static_assert(!coro::awaitable<InvalidAdlConversion>);
+static_assert(!coro::awaitable<NonDestructibleConversion>);
+
+TEST(SyncWaitTest, AcceptsAwaiterReturnedByCoAwaitOperator) {
+  EXPECT_EQ(coro::sync_wait(MemberConversion{}), 42);
+  EXPECT_EQ(coro::sync_wait(AdlConversion{}), 42);
+}
+
 }  // namespace
