@@ -258,6 +258,15 @@ TYPED_TEST(TaskContractTest, TaskOfIntSupportsTransformPipeOperator) {
   }
 }
 
+int add_one(int value) { return value + 1; }
+
+TYPED_TEST(TaskContractTest, DirectTransformAcceptsNamedFunction) {
+  using int_task = TypeParam::template task_t<int>;
+  auto one = []() -> int_task { co_return 1; };
+
+  EXPECT_EQ(coro::sync_wait(coro::transform(add_one, one())), 2);
+}
+
 TYPED_TEST(TaskContractTest, TransformAdaptorCopiesLvalueCallable) {
   using int_task = TypeParam::template task_t<int>;
   auto one = []() -> int_task { co_return 1; };
