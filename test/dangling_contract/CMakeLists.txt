@@ -5,13 +5,21 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(prelude "
 #include <coroutine>
 #include <functional>
+#include <vector>
 #include \"${CORO_SOURCE_DIR}/include/coro/coro.h\"
 coro::task<int> make_task() { co_return 1; }
 coro::shared_task<int> make_shared_task() { co_return 1; }
 ")
-function(try_case case_name body flags out_compiled out_output)
+set(lvalue_bridge "
+template <typename T>
+T& lvalue_bridge(T&& value CORO_LIFETIMEBOUND) {
+  return static_cast<T&>(value);
+}
+")
+function(try_case case_name prefix body flags out_compiled out_output)
     set(source "${CMAKE_CURRENT_BINARY_DIR}/${case_name}.cc")
     file(WRITE "${source}" "${prelude}
+${prefix}
 int main() {
 ${body}
   return 0;
@@ -28,19 +36,36 @@ ${body}
     set(${out_compiled} ${compiled} PARENT_SCOPE)
     set(${out_output} "${output}" PARENT_SCOPE)
 endfunction()
-function(expect_dangling case_name api body)
-    try_case(${case_name}_ok "${body}" "-Wno-dangling" compiled output)
+function(check_dangling case_name api prefix body)
+    try_case(${case_name}_ok "${prefix}" "${body}" "-Wno-dangling" compiled output)
     if (NOT compiled)
         message(SEND_ERROR "${case_name}: snippet does not compile:\n${output}")
         return()
     endif ()
-    try_case(${case_name} "${body}" "-Werror=dangling" compiled output)
+    try_case(${case_name} "${prefix}" "${body}" "-Werror=dangling" compiled output)
     if (compiled)
-        message(SEND_ERROR "${case_name}: ${api} lets its result outlive a temporary "
-            "without a -Wdangling error. Mark it CORO_LIFETIMEBOUND, like the other "
-            "borrowing operators in include/coro.")
-    elseif (NOT output MATCHES "-Wdangling")
-        message(SEND_ERROR "${case_name}: rejected without -Wdangling:\n${output}")
+        message(SEND_ERROR "${case_name}: ${api} lets its result outlive a "
+            "borrowed object without a dangling diagnostic. Mark it "
+            "CORO_LIFETIMEBOUND, like the other borrowing operators in include/coro.")
+    elseif (NOT output MATCHES "-Wdangling|-Wreturn-stack-address")
+        message(SEND_ERROR "${case_name}: rejected without -Wdangling or "
+            "-Wreturn-stack-address:\n${output}")
+    endif ()
+endfunction()
+function(expect_dangling case_name api body)
+    check_dangling("${case_name}" "${api}" "" "${body}")
+endfunction()
+function(expect_dangling_return case_name api fn)
+    check_dangling("${case_name}" "${api}" "${fn}" "")
+endfunction()
+function(expect_dangling_bridge case_name api body)
+    check_dangling("${case_name}" "${api}" "${lvalue_bridge}" "${body}")
+endfunction()
+function(expect_live case_name body)
+    try_case(${case_name} "" "${body}" "-Werror=dangling" compiled output)
+    if (NOT compiled)
+        message(SEND_ERROR "${case_name}: lvalue that outlives its awaiter was "
+            "rejected:\n${output}")
     endif ()
 endfunction()
 expect_dangling(task_co_await "task::operator co_await"
@@ -63,3 +88,51 @@ expect_dangling(when_all_ready_co_await "when_all_ready_awaitable::operator co_a
     "auto awaiter = coro::when_all_ready(make_task()).operator co_await(); (void)awaiter;")
 expect_dangling(get_awaiter_direct "utils::get_awaiter(awaiter)"
     "auto&& awaiter = coro::utils::get_awaiter(std::suspend_always{}); (void)awaiter;")
+expect_dangling_return(when_all_tuple_lvalue_return
+    "when_all_ready_awaitable<tuple>::operator co_await() &"
+    "auto bad() {
+  auto w = coro::when_all_ready(make_task());
+  return w.operator co_await();
+}")
+expect_dangling_return(when_all_range_lvalue_return
+    "when_all_ready_awaitable<Container>::operator co_await() &"
+    "auto bad() {
+  std::vector<coro::task<int>> tasks;
+  tasks.emplace_back(make_task());
+  auto w = coro::when_all_ready(std::move(tasks));
+  return w.operator co_await();
+}")
+expect_dangling_return(transform_lvalue_return
+    "transform_awaitable::operator co_await() &"
+    "auto bad() {
+  auto w = coro::transform(std::identity{}, make_task());
+  return w.operator co_await();
+}")
+expect_dangling_bridge(when_all_tuple_lvalue_bridge
+    "when_all_ready_awaitable<tuple>::operator co_await() &"
+    "auto awaiter = lvalue_bridge(coro::when_all_ready(make_task())).operator co_await();
+  (void)awaiter;")
+expect_dangling_bridge(when_all_range_lvalue_bridge
+    "when_all_ready_awaitable<Container>::operator co_await() &"
+    "std::vector<coro::task<int>> tasks;
+  tasks.emplace_back(make_task());
+  auto awaiter = lvalue_bridge(coro::when_all_ready(std::move(tasks))).operator co_await();
+  (void)awaiter;")
+expect_dangling_bridge(transform_lvalue_bridge
+    "transform_awaitable::operator co_await() &"
+    "auto awaiter = lvalue_bridge(coro::transform(std::identity{}, make_task())).operator co_await();
+  (void)awaiter;")
+expect_live(when_all_tuple_lvalue_live
+    "auto w = coro::when_all_ready(make_task());
+  auto awaiter = w.operator co_await();
+  (void)awaiter;")
+expect_live(when_all_range_lvalue_live
+    "std::vector<coro::task<int>> tasks;
+  tasks.emplace_back(make_task());
+  auto w = coro::when_all_ready(std::move(tasks));
+  auto awaiter = w.operator co_await();
+  (void)awaiter;")
+expect_live(transform_lvalue_live
+    "auto w = coro::transform(std::identity{}, make_task());
+  auto awaiter = w.operator co_await();
+  (void)awaiter;")
