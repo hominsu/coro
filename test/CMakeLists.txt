@@ -21,6 +21,8 @@ foreach (_test_file ${TEST_SRC_FILES})
     set_tests_properties(${_test_name} PROPERTIES TIMEOUT 5)
 endforeach ()
 
+set_tests_properties(shared_task_test PROPERTIES TIMEOUT 30)
+
 add_test(NAME when_all_input_compile_test
         COMMAND ${CMAKE_COMMAND}
         -S ${CMAKE_CURRENT_SOURCE_DIR}/compile_contract

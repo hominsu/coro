@@ -18,21 +18,21 @@ struct waiter_node {
 template <typename T>
 template <typename Promise>
   requires std::derived_from<Promise, promise_base<T>>
-CORO_FUNC void final_awaiter<T>::await_suspend(
+CORO_FUNC std::coroutine_handle<> final_awaiter<T>::await_suspend(
     std::coroutine_handle<Promise> coro) noexcept {
   promise_base<T>& promise = coro.promise();
   void* const value_ready = &promise;  // indicates value is ready
 
   void* waiters =
       promise.waiters_.exchange(value_ready, std::memory_order_acq_rel);
-  if (waiters != nullptr) {
-    auto const* w = static_cast<waiter_node*>(waiters);
-    do {
-      waiter_node const* next = w->next;
-      w->continuation.resume();
-      w = next;
-    } while (w != nullptr);
+  CORO_ASSERT(waiters != nullptr);
+
+  auto const* w = static_cast<waiter_node*>(waiters);
+  while (auto const* next = w->next) [[unlikely]] {
+    w->continuation.resume();
+    w = next;
   }
+  return w->continuation;
 }
 
 template <typename T>
@@ -52,31 +52,26 @@ CORO_FUNC bool promise_base<T>::release_ref() noexcept {
 }
 
 template <typename T>
-CORO_INLINE bool promise_base<T>::try_await(waiter_node* waiter,
-                                            std::coroutine_handle<> h) {
+CORO_INLINE std::coroutine_handle<> promise_base<T>::try_await(
+    waiter_node* waiter, std::coroutine_handle<> h) noexcept {
   void const* const value_ready = this;
   void const* const not_started = &waiters_;
 
   void* old_waiters = waiters_.load(std::memory_order_acquire);
-  if (constexpr void* const started_no_waiters = nullptr;
-      old_waiters == not_started &&
-      waiters_.compare_exchange_strong(old_waiters, started_no_waiters,
-                                       std::memory_order_acquire)) {
-    h.resume();
-    old_waiters = waiters_.load(std::memory_order_acquire);
-  }
-
-  do {
-    if (old_waiters == value_ready) {
-      return false;
+  for (;;) {
+    if (old_waiters == value_ready) [[unlikely]] {
+      return waiter->continuation;
     }
 
-    waiter->next = static_cast<waiter_node*>(old_waiters);
-  } while (!waiters_.compare_exchange_weak(old_waiters, waiter,
-                                           std::memory_order_release,
-                                           std::memory_order_acquire));
-
-  return true;
+    const bool start = old_waiters == not_started;
+    waiter->next = start ? nullptr : static_cast<waiter_node*>(old_waiters);
+    const std::coroutine_handle<> transfer = start ? h : std::noop_coroutine();
+    if (waiters_.compare_exchange_weak(old_waiters, waiter,
+                                       std::memory_order_release,
+                                       std::memory_order_acquire)) [[likely]] {
+      return transfer;
+    }
+  }
 }
 
 template <typename T, bool nothrow>
@@ -97,7 +92,8 @@ struct shared_task<T, nothrow>::type::awaiter_base {
     return !coro || coro.promise().is_ready();
   }
 
-  bool await_suspend(const std::coroutine_handle<> h) noexcept {
+  std::coroutine_handle<> await_suspend(
+      const std::coroutine_handle<> h) noexcept {
     waiter.continuation = h;
     return coro.promise().try_await(&waiter, coro);
   }

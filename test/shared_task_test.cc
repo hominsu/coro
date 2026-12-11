@@ -1,9 +1,15 @@
 #include <gtest/gtest.h>
 
+#include <array>
+#include <atomic>
+#include <barrier>
+#include <cstddef>
 #include <memory>
 #include <string>
+#include <thread>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 #include "coro/coro.h"
 #include "coro/type_traits.h"
@@ -41,6 +47,40 @@ struct counted {
   }
   ~counted() { ++destruction_count; }
 };
+
+struct destruction_probe {
+  std::atomic<int>* counter;
+
+  explicit destruction_probe(std::atomic<int>& c) noexcept : counter(&c) {}
+  destruction_probe(destruction_probe&& other) noexcept
+      : counter(std::exchange(other.counter, nullptr)) {}
+  destruction_probe(const destruction_probe&) = delete;
+  destruction_probe& operator=(const destruction_probe&) = delete;
+  ~destruction_probe() {
+    if (counter) {
+      counter->fetch_add(1, std::memory_order_relaxed);
+    }
+  }
+};
+
+std::string payload(const char fill) { return std::string(64, fill); }
+
+template <typename SharedTask>
+SharedTask produce_after_gate(coro::async_manual_reset_event& gate,
+                              std::atomic<int>& starts,
+                              destruction_probe probe) {
+  starts.fetch_add(1, std::memory_order_relaxed);
+  co_await gate;
+  co_return payload('x');
+}
+
+template <typename SharedTask>
+SharedTask produce_after_yield(std::atomic<int>& starts,
+                               destruction_probe probe) {
+  starts.fetch_add(1, std::memory_order_relaxed);
+  std::this_thread::yield();
+  co_return payload('z');
+}
 
 struct SharedTaskFlavor {
   template <typename T = void>
@@ -176,14 +216,85 @@ TYPED_TEST(SharedTaskContractTest,
 
   auto completes_synchronously = []() -> int_shared_task { co_return 1; };
 
+  constexpr int iterations = 1'000'000;
+
   coro::sync_wait([&]() -> void_task {
     int sum = 0;
-    for (int i = 0; i < 1'000'000; ++i) {
+    for (int i = 0; i < iterations; ++i) {
       sum += co_await completes_synchronously();
     }
 
-    EXPECT_EQ(sum, 1'000'000);
+    EXPECT_EQ(sum, iterations);
   }());
+}
+
+template <typename SharedTask>
+SharedTask await_chain(int remaining, coro::async_manual_reset_event* gate) {
+  if (remaining == 0) {
+    if (gate) {
+      co_await *gate;
+    }
+    co_return 1;
+  }
+  co_return 1 + co_await await_chain<SharedTask>(remaining - 1, gate);
+}
+
+TYPED_TEST(SharedTaskContractTest, DeepSingleWaiterChainsDoNotOverflowStack) {
+  using int_shared_task = TypeParam::template shared_task_t<int>;
+  constexpr int depth = 200'000;
+  EXPECT_EQ(coro::sync_wait(await_chain<int_shared_task>(depth, nullptr)),
+            depth + 1);
+}
+
+TYPED_TEST(SharedTaskContractTest, SingleWaiterChainResumesAfterLeafCompletes) {
+  using void_task = TypeParam::template task_t<>;
+  using int_shared_task = TypeParam::template shared_task_t<int>;
+
+  constexpr int depth = 64;
+  coro::async_manual_reset_event gate;
+  auto chain = await_chain<int_shared_task>(depth, &gate);
+  int result = 0;
+  auto consume = [&]() -> void_task { result = co_await chain; };
+  auto consumer = consume();
+  auto h = consumer.get_handle();
+  h.resume();
+  EXPECT_FALSE(h.done());
+  EXPECT_FALSE(chain.is_ready());
+
+  gate.set();
+
+  EXPECT_TRUE(h.done());
+  EXPECT_TRUE(chain.is_ready());
+  EXPECT_EQ(result, depth + 1);
+}
+
+TYPED_TEST(SharedTaskContractTest, ConcurrentFirstAwaitStartsTaskOnce) {
+  using int_shared_task = TypeParam::template shared_task_t<int>;
+  for (int round = 0; round < 20; ++round) {
+    std::atomic<int> starts{0};
+    auto produce = [&]() -> int_shared_task {
+      starts.fetch_add(1, std::memory_order_relaxed);
+      co_return 42;
+    };
+    auto task = produce();
+
+    std::barrier gate{4};
+    std::array<int, 4> results{};
+    std::array<std::thread, 4> workers;
+    for (std::size_t i = 0; i < workers.size(); ++i) {
+      workers[i] = std::thread([&, i, task] {
+        gate.arrive_and_wait();
+        results[i] = coro::sync_wait(task);
+      });
+    }
+    for (auto& worker : workers) {
+      worker.join();
+    }
+    EXPECT_EQ(starts.load(std::memory_order_relaxed), 1);
+    for (const int result : results) {
+      EXPECT_EQ(result, 42);
+    }
+  }
 }
 
 TYPED_TEST(SharedTaskContractTest, MakeSharedTaskOfValueIsLazyAndReusable) {
@@ -372,6 +483,191 @@ TYPED_TEST(SharedTaskContractTest, SelfCopyAssignThenAwaitYieldsValue) {
 
   t = int_shared_task{};
   EXPECT_TRUE(weak.expired());
+}
+
+TYPED_TEST(SharedTaskContractTest,
+           InlineFanOutWaitersDropTheirCopiesWhileBeingResumed) {
+  using void_task = TypeParam::template task_t<>;
+  using string_shared_task = TypeParam::template shared_task_t<std::string>;
+
+  constexpr int waiters = 16;
+  constexpr int rounds = 50;
+
+  auto consume = [](string_shared_task task,
+                    std::atomic<int>& matches) -> void_task {
+    {
+      auto local = std::move(task);
+      const std::string value = co_await local;
+      if (value == payload('x')) {
+        matches.fetch_add(1, std::memory_order_relaxed);
+      }
+    }
+  };
+
+  for (int round = 0; round < rounds; ++round) {
+    coro::async_manual_reset_event gate;
+    std::atomic<int> starts{0};
+    std::atomic<int> destroyed{0};
+    std::atomic<int> matches{0};
+
+    std::vector<void_task> consumers;
+    consumers.reserve(waiters);
+    {
+      auto task = produce_after_gate<string_shared_task>(
+          gate, starts, destruction_probe{destroyed});
+      for (int i = 0; i < waiters; ++i) {
+        consumers.push_back(consume(task, matches));
+      }
+    }
+
+    for (auto& consumer : consumers) {
+      consumer.get_handle().resume();
+    }
+    EXPECT_EQ(starts.load(), 1);
+    EXPECT_EQ(matches.load(), 0);
+    EXPECT_EQ(destroyed.load(), 0);
+
+    gate.set();
+
+    for (auto& consumer : consumers) {
+      EXPECT_TRUE(consumer.get_handle().done());
+    }
+    EXPECT_EQ(starts.load(), 1);
+    EXPECT_EQ(matches.load(), waiters);
+    EXPECT_EQ(destroyed.load(), 1);
+  }
+}
+
+TYPED_TEST(SharedTaskContractTest, ThreadedWaitersAreResumedWhenEventIsSet) {
+  using string_shared_task = TypeParam::template shared_task_t<std::string>;
+
+  constexpr std::size_t threads = 6;
+  constexpr int rounds = 100;
+
+  for (int round = 0; round < rounds; ++round) {
+    coro::async_manual_reset_event gate;
+    std::atomic<int> starts{0};
+    std::atomic<int> destroyed{0};
+    std::atomic<int> matches{0};
+    std::barrier ready{threads + 1};
+
+    std::array<std::thread, threads> workers;
+    {
+      auto task = produce_after_gate<string_shared_task>(
+          gate, starts, destruction_probe{destroyed});
+      for (auto& worker : workers) {
+        worker = std::thread([&, copy = task]() mutable {
+          ready.arrive_and_wait();
+          auto local = std::move(copy);
+          if (coro::sync_wait(local) == payload('x')) {
+            matches.fetch_add(1, std::memory_order_relaxed);
+          }
+        });
+      }
+    }
+
+    ready.arrive_and_wait();
+    if (round % 2 == 1) {
+      std::this_thread::yield();
+    }
+    gate.set();
+
+    for (auto& worker : workers) {
+      worker.join();
+    }
+    EXPECT_EQ(starts.load(), 1);
+    EXPECT_EQ(matches.load(), static_cast<int>(threads));
+    EXPECT_EQ(destroyed.load(), 1);
+  }
+}
+
+TYPED_TEST(SharedTaskContractTest,
+           ConcurrentFirstAwaitSharesOneResultAcrossManyThreads) {
+  using string_shared_task = TypeParam::template shared_task_t<std::string>;
+
+  constexpr std::size_t threads = 6;
+  constexpr int rounds = 100;
+
+  for (int round = 0; round < rounds; ++round) {
+    std::atomic<int> starts{0};
+    std::atomic<int> destroyed{0};
+    std::atomic<int> matches{0};
+    std::barrier ready{threads};
+
+    std::array<std::thread, threads> workers;
+    {
+      auto task = produce_after_yield<string_shared_task>(
+          starts, destruction_probe{destroyed});
+      for (auto& worker : workers) {
+        worker = std::thread([&, copy = task]() mutable {
+          ready.arrive_and_wait();
+          auto local = std::move(copy);
+          if (coro::sync_wait(local) == payload('z')) {
+            matches.fetch_add(1, std::memory_order_relaxed);
+          }
+        });
+      }
+    }
+
+    for (auto& worker : workers) {
+      worker.join();
+    }
+    EXPECT_EQ(starts.load(), 1);
+    EXPECT_EQ(matches.load(), static_cast<int>(threads));
+    EXPECT_EQ(destroyed.load(), 1);
+  }
+}
+
+template <typename SharedTask, typename VoidTask>
+VoidTask await_nested(SharedTask task, std::atomic<int>& matches,
+                      const char fill) {
+  const std::string value = co_await task;
+  if (value == payload(fill)) {
+    matches.fetch_add(1, std::memory_order_relaxed);
+  }
+}
+
+TYPED_TEST(SharedTaskContractTest,
+           ThreadedWaiterFramesAreReleasedByTheCompletingThread) {
+  using void_task = TypeParam::template task_t<>;
+  using string_shared_task = TypeParam::template shared_task_t<std::string>;
+
+  constexpr std::size_t threads = 6;
+  constexpr int rounds = 300;
+
+  for (int round = 0; round < rounds; ++round) {
+    coro::async_manual_reset_event gate;
+    std::atomic<int> starts{0};
+    std::atomic<int> destroyed{0};
+    std::atomic<int> matches{0};
+    std::barrier ready{threads + 1};
+
+    std::array<std::thread, threads> workers;
+    {
+      auto task = produce_after_gate<string_shared_task>(
+          gate, starts, destruction_probe{destroyed});
+      for (auto& worker : workers) {
+        worker = std::thread([&, copy = task]() mutable {
+          ready.arrive_and_wait();
+          coro::sync_wait(
+              [](string_shared_task t, std::atomic<int>& m) -> void_task {
+                co_await await_nested<string_shared_task, void_task>(
+                    std::move(t), m, 'x');
+              }(std::move(copy), matches));
+        });
+      }
+    }
+
+    ready.arrive_and_wait();
+    gate.set();
+
+    for (auto& worker : workers) {
+      worker.join();
+    }
+    EXPECT_EQ(starts.load(), 1);
+    EXPECT_EQ(matches.load(), static_cast<int>(threads));
+    EXPECT_EQ(destroyed.load(), 1);
+  }
 }
 
 }  // namespace
