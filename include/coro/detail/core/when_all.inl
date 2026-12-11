@@ -15,7 +15,8 @@ namespace coro::_when_all {
 template <typename... Tasks>
   requires(sizeof...(Tasks) > 0)
 CORO_FUNC auto when_all_ready_awaitable<
-    std::tuple<Tasks...>>::type::operator co_await() & noexcept {
+    std::tuple<Tasks...>>::type::operator co_await() & noexcept
+    CORO_LIFETIMEBOUND {
   struct awaiter : awaiter_base<value_type> {
     using awaiter_base<value_type>::awaiter_base;
 
@@ -52,7 +53,8 @@ CORO_FUNC bool when_all_ready_awaitable<std::tuple<Tasks...>>::type::try_await(
 
 template <std::ranges::sized_range Container>
 CORO_FUNC auto
-when_all_ready_awaitable<Container>::type::operator co_await() & noexcept {
+when_all_ready_awaitable<Container>::type::operator co_await() & noexcept
+    CORO_LIFETIMEBOUND {
   struct awaiter : awaiter_base<value_type> {
     using awaiter_base<value_type>::awaiter_base;
 

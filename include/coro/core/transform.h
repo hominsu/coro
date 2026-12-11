@@ -65,7 +65,8 @@ class CORO_AWAIT_ELIDABLE transform_awaitable {
 
   transform_awaiter<const Func&, const Awaitable&> operator co_await()
       const& CORO_LIFETIMEBOUND;
-  transform_awaiter<Func&, Awaitable&> operator co_await() &;
+  transform_awaiter<Func&, Awaitable&> operator co_await() &
+      CORO_LIFETIMEBOUND;
   transform_awaiter<Func&&, Awaitable&&> operator co_await()
       && CORO_LIFETIMEBOUND;
 

@@ -53,7 +53,8 @@ transform_awaitable<Func, Awaitable>::operator co_await() const&
 
 template <typename Func, typename Awaitable>
 CORO_INLINE transform_awaiter<Func&, Awaitable&>
-transform_awaitable<Func, Awaitable>::operator co_await() & {
+transform_awaitable<Func, Awaitable>::operator co_await() &
+    CORO_LIFETIMEBOUND {
   return {func_, awaitable_};
 }
 
