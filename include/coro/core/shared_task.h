@@ -26,7 +26,8 @@ struct final_awaiter {
 
   template <typename Promise>
     requires std::derived_from<Promise, promise_base<T>>
-  void await_suspend(std::coroutine_handle<Promise> coro) noexcept;
+  std::coroutine_handle<> await_suspend(
+      std::coroutine_handle<Promise> coro) noexcept;
 };
 
 template <typename T>
@@ -42,15 +43,16 @@ class promise_base {
   bool is_ready() const noexcept;
   void add_ref() noexcept;
   [[nodiscard]] bool release_ref() noexcept;
-  bool try_await(waiter_node* waiter, std::coroutine_handle<> h);
+  std::coroutine_handle<> try_await(
+      waiter_node* waiter, std::coroutine_handle<> h) noexcept;
 
  private:
   std::atomic<std::uint32_t> ref_cnt_;
 
   /*
-   * nullptr:           indicates started, no waiters
-   * this:              indicates value is ready
-   * &this->m_waiters:  indicates coroutine not started
+   * this:            indicates value is ready
+   * &this->waiters_: indicates coroutine not started
+   * otherwise:      points to the first waiter
    */
   std::atomic<void*> waiters_;
 };

@@ -21,9 +21,9 @@ jobs:
             sanitizer: "-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=address,undefined"
             asan_options: "halt_on_error=1:detect_leaks=1"
             tsan_options: ""
-            # ASan instrumentation blocks the tail call symmetric transfer
-            # needs, so this million-iteration case overflows only under GCC.
-            gtest_filter: "-*ManySynchronousCompletionsDoNotOverflowStack"
+            # GCC does not emit the symmetric-transfer tail call in Debug or
+            # under ASan, so task and shared_task stack-depth cases overflow.
+            gtest_filter: "-*DoNotOverflowStack"
           - name: clang++-19 asan/ubsan
             cc: clang-19
             cxx: clang++-19
@@ -58,11 +58,10 @@ jobs:
             sanitizer: "-fsanitize=thread -fno-omit-frame-pointer"
             asan_options: ""
             tsan_options: "halt_on_error=1"
-            # GCC's TSan instrumentation blocks the tail call that
-            # task::await_suspend uses for symmetric transfer, so the
-            # million-iteration case overflows. Clang still tail-calls,
-            # and shared_task resumes with a normal call, so both stay on.
-            gtest_filter: "-TaskContractTest/*.ManySynchronousCompletionsDoNotOverflowStack"
+            # GCC's TSan instrumentation blocks the symmetric-transfer tail
+            # call in task and shared_task, so stack-depth cases overflow.
+            # Clang still tail-calls, so its jobs keep them on.
+            gtest_filter: "-*DoNotOverflowStack"
           - name: clang++-19 tsan
             cc: clang-19
             cxx: clang++-19
