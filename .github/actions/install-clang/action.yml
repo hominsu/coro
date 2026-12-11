@@ -1,0 +1,48 @@
+name: Install Clang toolchain
+description: Reuse Clang APT downloads on Ubuntu 24.04
+inputs:
+  version:
+    description: LLVM major version (19, 20 or 23)
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@v5
+      with:
+        path: ~/.cache/coro-apt
+        key: coro-apt-ubuntu24.04-${{ runner.arch }}-llvm${{ inputs.version }}-${{ hashFiles('.github/actions/install-clang/action.yml') }}
+
+    - name: Install packages
+      shell: bash
+      env:
+        LLVM_VERSION: ${{ inputs.version }}
+      run: |
+        case "$LLVM_VERSION" in
+          19|20) ;;
+          23)
+            sudo install -d /etc/apt/keyrings
+            curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key |
+              sudo tee /etc/apt/keyrings/apt.llvm.org.asc >/dev/null
+            printf '%s\n' 'deb [signed-by=/etc/apt/keyrings/apt.llvm.org.asc] https://apt.llvm.org/noble/ llvm-toolchain-noble-23 main' |
+              sudo tee /etc/apt/sources.list.d/llvm-23.list >/dev/null
+            ;;
+          *) echo "Unsupported LLVM version: $LLVM_VERSION" >&2; exit 2 ;;
+        esac
+
+        cache="$HOME/.cache/coro-apt"
+        archives=/var/cache/apt/archives
+        mkdir -p "$cache"
+        shopt -s nullglob
+        debs=("$cache"/*.deb)
+        if (( ${#debs[@]} )); then
+          sudo cp "${debs[@]}" "$archives/"
+        fi
+
+        sudo apt-get update
+        sudo apt-get install -y -o APT::Keep-Downloaded-Packages=true \
+          "clang-$LLVM_VERSION" "libc++-$LLVM_VERSION-dev" "libc++abi-$LLVM_VERSION-dev" cmake
+
+        debs=("$archives"/*.deb)
+        if (( ${#debs[@]} )); then
+          cp "${debs[@]}" "$cache/"
+        fi
