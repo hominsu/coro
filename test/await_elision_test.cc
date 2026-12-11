@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <memory>
 #include <new>
 #include <tuple>
 #include <utility>
@@ -18,6 +19,39 @@ coro::task<int> leaf() { co_return 42; }
 
 coro::task<std::tuple<coro::when_all_task<int&&>>> outer() {
   co_return co_await coro::when_all_ready(leaf());
+}
+
+coro::task<std::tuple<coro::when_all_task<int&&>>> make_task_outer() {
+  co_return co_await coro::make_task(coro::when_all_ready(leaf()));
+}
+
+struct make_task_failure {};
+
+coro::task<int> throwing_leaf() {
+  throw make_task_failure{};
+  co_return 0;
+}
+
+coro::task<int> throwing_parent() {
+  co_return co_await coro::make_task(throwing_leaf());
+}
+
+struct cleanup_flag {
+  bool& flag;
+  ~cleanup_flag() { flag = true; }
+};
+
+coro::task<> suspending_leaf(coro::async_manual_reset_event& event,
+                             bool& cleaned) {
+  auto owned = std::make_unique<int>(1);
+  cleanup_flag guard{cleaned};
+  co_await event;
+  (void)owned;
+}
+
+coro::task<> suspending_parent(coro::async_manual_reset_event& event,
+                               bool& cleaned) {
+  co_await coro::make_task(suspending_leaf(event, cleaned));
 }
 
 }  // namespace
@@ -64,6 +98,8 @@ namespace {
 
 coro::task<int> counted_leaf(int x) { co_return x; }
 
+coro::nothrow_task<int> counted_nothrow_leaf(int x) { co_return x; }
+
 coro::task<int> direct_awaits() {
   int sum = 0;
   for (int i = 0; i < 8; ++i) {
@@ -104,6 +140,48 @@ coro::task<int> when_all_stored_awaits() {
   for (int i = 0; i < 8; ++i) {
     auto task = counted_leaf(1);
     sum += std::get<0>(co_await coro::when_all(std::move(task)));
+  }
+  co_return sum;
+}
+
+coro::task<int> make_task_direct_awaits() {
+  int sum = 0;
+  for (int i = 0; i < 8; ++i) {
+    sum += co_await coro::make_task(counted_leaf(1));
+  }
+  co_return sum;
+}
+
+coro::task<int> make_task_stored_awaits() {
+  int sum = 0;
+  for (int i = 0; i < 8; ++i) {
+    auto task = counted_leaf(1);
+    sum += co_await coro::make_task(std::move(task));
+  }
+  co_return sum;
+}
+
+coro::nothrow_task<int> direct_nothrow_awaits() {
+  int sum = 0;
+  for (int i = 0; i < 8; ++i) {
+    sum += co_await counted_nothrow_leaf(1);
+  }
+  co_return sum;
+}
+
+coro::nothrow_task<int> make_nothrow_direct_awaits() {
+  int sum = 0;
+  for (int i = 0; i < 8; ++i) {
+    sum += co_await coro::make_nothrow_task(counted_nothrow_leaf(1));
+  }
+  co_return sum;
+}
+
+coro::nothrow_task<int> make_nothrow_stored_awaits() {
+  int sum = 0;
+  for (int i = 0; i < 8; ++i) {
+    auto task = counted_nothrow_leaf(1);
+    sum += co_await coro::make_nothrow_task(std::move(task));
   }
   co_return sum;
 }
@@ -165,6 +243,22 @@ TEST(AwaitElision, DirectWhenAllAllocatesFewerFramesThanStoredTask) {
             allocations_of(when_all_stored_awaits));
 }
 
+TEST(AwaitElision, MakeTaskAllocatesLikeDirectCoAwait) {
+  const auto direct = allocations_of(direct_awaits);
+  const auto wrapped = allocations_of(make_task_direct_awaits);
+  const auto stored = allocations_of(make_task_stored_awaits);
+  EXPECT_EQ(wrapped, direct);
+  EXPECT_LT(wrapped, stored);
+}
+
+TEST(AwaitElision, MakeNothrowTaskElidesChildFrame) {
+  const auto direct = allocations_of(direct_nothrow_awaits);
+  const auto wrapped = allocations_of(make_nothrow_direct_awaits);
+  const auto stored = allocations_of(make_nothrow_stored_awaits);
+  EXPECT_EQ(wrapped, direct);
+  EXPECT_LT(wrapped, stored);
+}
+
 #ifdef CORO_TEST_PIPE_ELISION
 TEST(AwaitElision, PipeAllocatesLikeDirectCoAwait) {
   const auto direct = allocations_of(direct_awaits);
@@ -184,4 +278,25 @@ TEST(AwaitElision, PipeAllocatesLikeDirectCoAwait) {
 TEST(AwaitElision, ReturnedWhenAllReadyTaskOutlivesCaller) {
   const auto result = coro::sync_wait(outer());
   EXPECT_EQ(std::get<0>(result).result(), 42);
+}
+
+TEST(AwaitElision, MakeTaskReturnedWhenAllReadyTaskOutlivesCaller) {
+  const auto result = coro::sync_wait(make_task_outer());
+  EXPECT_EQ(std::get<0>(result).result(), 42);
+}
+
+TEST(AwaitElision, MakeTaskPropagatesException) {
+  EXPECT_THROW(coro::sync_wait(throwing_parent()), make_task_failure);
+}
+
+TEST(AwaitElision, EarlyDestroyOfSuspendedMakeTaskCleansUp) {
+  bool cleaned = false;
+  coro::async_manual_reset_event event;
+  {
+    auto task = suspending_parent(event, cleaned);
+    task.get_handle().resume();
+    EXPECT_FALSE(task.is_ready());
+    EXPECT_FALSE(cleaned);
+  }
+  EXPECT_TRUE(cleaned);
 }

@@ -90,8 +90,7 @@ struct transform_adopt {
 template <typename Func, awaitable Awaitable>
   requires std::constructible_from<std::decay_t<Func>, Func&&> &&
            std::constructible_from<std::remove_cvref_t<Awaitable>, Awaitable&&>
-CORO_NOINLINE auto transform(Func&& func,
-                            Awaitable&& awaitable CORO_AWAIT_ELIDABLE_ARG) {
+auto transform(Func&& func, Awaitable&& awaitable CORO_AWAIT_ELIDABLE_ARG) {
   return _transform::transform_awaitable<std::decay_t<Func>,
                                          std::remove_cvref_t<Awaitable>>(
       std::forward<Func>(func), std::forward<Awaitable>(awaitable));
@@ -99,30 +98,27 @@ CORO_NOINLINE auto transform(Func&& func,
 
 template <typename Func>
   requires std::constructible_from<std::decay_t<Func>, Func&&>
-CORO_NOINLINE auto transform(Func&& func) {
+auto transform(Func&& func) {
   return _transform::transform_adopt<std::decay_t<Func>>{
       std::in_place, std::forward<Func>(func)};
 }
 
 template <awaitable Awaitable, typename Func>
-CORO_NOINLINE decltype(auto) operator|(
-    Awaitable&& awaitable CORO_AWAIT_ELIDABLE_ARG,
-    _transform::transform_adopt<Func>&& adopt) {
+decltype(auto) operator|(Awaitable&& awaitable CORO_AWAIT_ELIDABLE_ARG,
+                         _transform::transform_adopt<Func>&& adopt) {
   return transform(std::forward<Func>(adopt.func),
                    std::forward<Awaitable>(awaitable));
 }
 
 template <awaitable Awaitable, typename Func>
-CORO_NOINLINE decltype(auto) operator|(
-    Awaitable&& awaitable CORO_AWAIT_ELIDABLE_ARG,
-    const _transform::transform_adopt<Func>& adopt) {
+decltype(auto) operator|(Awaitable&& awaitable CORO_AWAIT_ELIDABLE_ARG,
+                         const _transform::transform_adopt<Func>& adopt) {
   return transform(adopt.func, std::forward<Awaitable>(awaitable));
 }
 
 template <awaitable Awaitable, typename Func>
-CORO_NOINLINE decltype(auto) operator|(
-    Awaitable&& awaitable CORO_AWAIT_ELIDABLE_ARG,
-    _transform::transform_adopt<Func>& adopt) {
+decltype(auto) operator|(Awaitable&& awaitable CORO_AWAIT_ELIDABLE_ARG,
+                         _transform::transform_adopt<Func>& adopt) {
   return transform(adopt.func, std::forward<Awaitable>(awaitable));
 }
 
