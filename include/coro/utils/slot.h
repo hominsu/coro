@@ -118,7 +118,7 @@ class slot<R, aligned> {
   template <typename U>
     requires std::convertible_to<U&&, R> && std::constructible_from<R, U&&> &&
              (!coro::reference_converts_from_temporary_v<R, U&&>)
-  [[maybe_unused]] R construct(U&& value CORO_LIFETIME_CAPTURE_BY(this)) noexcept(
+  [[maybe_unused]] R construct(U&& value CORO_LIFETIME_CAPTURE_BY_THIS) noexcept(
       std::is_nothrow_constructible_v<R, U&&>);
 
   template <typename Func>
@@ -192,7 +192,7 @@ template <typename U>
   requires std::convertible_to<U&&, R> && std::constructible_from<R, U&&> &&
            (!coro::reference_converts_from_temporary_v<R, U&&>)
 CORO_INLINE R slot<R, aligned>::construct(
-    U&& value CORO_LIFETIME_CAPTURE_BY(this)) noexcept(
+    U&& value CORO_LIFETIME_CAPTURE_BY_THIS) noexcept(
     std::is_nothrow_constructible_v<R, U&&>) {
   R bound(std::forward<U>(value));
   value_ = std::addressof(bound);

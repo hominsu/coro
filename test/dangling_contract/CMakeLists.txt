@@ -136,3 +136,19 @@ expect_live(transform_lvalue_live
     "auto w = coro::transform(std::identity{}, make_task());
   auto awaiter = w.operator co_await();
   (void)awaiter;")
+set(slot_header "
+#include \"coro/utils/slot.h\"
+")
+check_dangling(slot_reference_construct "slot<R>::construct" "${slot_header}"
+    "coro::utils::slot<const int&> slot;
+  slot.construct(1);")
+try_case(slot_reference_lvalue_live "${slot_header}"
+    "int local = 1;
+  coro::utils::slot<const int&> slot;
+  auto& bound = slot.construct(local);
+  (void)bound;"
+    "-Werror=dangling" slot_live_compiled slot_live_output)
+if (NOT slot_live_compiled)
+    message(SEND_ERROR "slot_reference_lvalue_live: lvalue stored in a slot was "
+        "rejected:\n${slot_live_output}")
+endif ()
