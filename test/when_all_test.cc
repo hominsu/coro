@@ -1,11 +1,13 @@
 #include <gtest/gtest.h>
 
+#include <barrier>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
 #include <span>
 #include <string>
+#include <thread>
 #include <type_traits>
 #include <vector>
 
@@ -346,6 +348,77 @@ TEST(WhenAllTest, DeepCompletionChainsDoNotOverflowStack) {
   EXPECT_EQ(coro::sync_wait(chain), gates.size());
 }
 
+coro::task<std::size_t> synchronous_when_all_chain(const std::size_t depth) {
+  if (depth == 0) {
+    co_return 0;
+  }
+
+  auto [inner] = co_await coro::when_all(synchronous_when_all_chain(depth - 1));
+  co_return inner + 1;
+}
+
+TEST(WhenAllTest, DeepStartupAndCompletionChainsDoNotOverflowStack) {
+  constexpr std::size_t depth = 100'000;
+  EXPECT_EQ(coro::sync_wait(synchronous_when_all_chain(depth)), depth);
+}
+
+TEST(WhenAllTest, EmptyContainerAwaitReadyIsTrue) {
+  auto ready = coro::when_all_ready(std::vector<coro::task<int>>{});
+  EXPECT_TRUE(ready.operator co_await().await_ready());
+
+  auto result =
+      coro::sync_wait(coro::when_all_ready(std::vector<coro::task<>>{}));
+  EXPECT_TRUE(result.empty());
+}
+
+TEST(WhenAllTest, ConcurrentCountDownCompletionsDoNotRace) {
+  constexpr int child_count = 4;
+  constexpr int rounds = 25;
+
+  for (int round = 0; round < rounds; ++round) {
+    std::vector<coro::async_manual_reset_event> gates(child_count);
+    auto wait_for = [&gates](int i) -> coro::task<int> {
+      co_await gates[i];
+      co_return i;
+    };
+
+    std::vector<coro::task<int>> tasks;
+    tasks.reserve(static_cast<std::size_t>(child_count));
+    for (int i = 0; i < child_count; ++i) {
+      tasks.push_back(wait_for(i));
+    }
+
+    int sum = 0;
+    bool done = false;
+    auto all = coro::when_all_ready(std::move(tasks));
+    auto collect = [&]() -> coro::task<> {
+      auto results = co_await std::move(all);
+      for (auto& task : results) {
+        sum += task.result();
+      }
+      done = true;
+    };
+    auto runner = collect();
+    runner.get_handle().resume();
+
+    std::barrier start(child_count);
+    std::vector<std::thread> workers;
+    workers.reserve(static_cast<std::size_t>(child_count));
+    for (int i = 0; i < child_count; ++i) {
+      workers.emplace_back([&gates, &start, i] {
+        start.arrive_and_wait();
+        gates[i].set();
+      });
+    }
+    for (auto& worker : workers) {
+      worker.join();
+    }
+
+    ASSERT_TRUE(done);
+    EXPECT_EQ(sum, child_count * (child_count - 1) / 2);
+  }
+}
+
 TEST(WhenAllTest, IfAnyTaskThrows) {
   struct X {};
   struct Y {};
@@ -469,9 +542,7 @@ TYPED_TEST(WhenAllContractTest,
   auto token = std::make_shared<int>(0);
   std::weak_ptr<int> lifetime = token;
   auto t = make(std::move(token));
-  {
-    auto borrowed = coro::when_all_ready(std::ref(t));
-  }
+  { auto borrowed = coro::when_all_ready(std::ref(t)); }
   EXPECT_FALSE(lifetime.expired());
   {
     auto owned = coro::when_all_ready(std::move(t));
