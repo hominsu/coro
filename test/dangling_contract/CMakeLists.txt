@@ -139,9 +139,25 @@ expect_live(transform_lvalue_live
 set(slot_header "
 #include \"coro/utils/slot.h\"
 ")
-check_dangling(slot_reference_construct "slot<R>::construct" "${slot_header}"
-    "coro::utils::slot<const int&> slot;
+set(capture_probe_source "${CMAKE_CURRENT_BINARY_DIR}/lifetime_capture_probe.cc")
+file(WRITE "${capture_probe_source}" "
+#if defined(__has_cpp_attribute) && (__has_cpp_attribute(clang::lifetime_capture_by) || __has_cpp_attribute(clang::lifetime_capture_by_this))
+int main() { return 0; }
+#else
+#error no lifetime capture attribute
+#endif
+")
+try_compile(coro_has_lifetime_capture
+    "${CMAKE_CURRENT_BINARY_DIR}/lifetime_capture_probe"
+    "${capture_probe_source}"
+    CMAKE_FLAGS
+        "-DCMAKE_CXX_STANDARD=23"
+        "-DCMAKE_CXX_STANDARD_REQUIRED=ON")
+if (coro_has_lifetime_capture)
+    check_dangling(slot_reference_construct "slot<R>::construct" "${slot_header}"
+        "coro::utils::slot<const int&> slot;
   slot.construct(1);")
+endif ()
 try_case(slot_reference_lvalue_live "${slot_header}"
     "int local = 1;
   coro::utils::slot<const int&> slot;
