@@ -68,6 +68,13 @@ static constexpr std::size_t kCachelineSize =
 #else
 #define CORO_LIFETIME_CAPTURE_BY(x)
 #endif
+#if __has_cpp_attribute(clang::lifetime_capture_by_this)
+#define CORO_LIFETIME_CAPTURE_BY_THIS [[clang::lifetime_capture_by_this]]
+#elif __has_cpp_attribute(clang::lifetime_capture_by)
+#define CORO_LIFETIME_CAPTURE_BY_THIS [[clang::lifetime_capture_by(this)]]
+#else
+#define CORO_LIFETIME_CAPTURE_BY_THIS
+#endif
 #if __has_cpp_attribute(clang::coro_await_elidable)
 #define CORO_AWAIT_ELIDABLE [[clang::coro_await_elidable]]
 #else
@@ -81,6 +88,7 @@ static constexpr std::size_t kCachelineSize =
 #else
 #define CORO_LIFETIMEBOUND
 #define CORO_LIFETIME_CAPTURE_BY(x)
+#define CORO_LIFETIME_CAPTURE_BY_THIS
 #define CORO_AWAIT_ELIDABLE
 #define CORO_AWAIT_ELIDABLE_ARG
 #endif
