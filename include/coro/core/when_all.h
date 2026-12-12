@@ -42,7 +42,8 @@ struct awaiter_base {
 
   bool await_ready() const noexcept { return awaitable.is_ready(); }
 
-  bool await_suspend(const std::coroutine_handle<> h) noexcept {
+  std::coroutine_handle<> await_suspend(
+      const std::coroutine_handle<> h) noexcept {
     return awaitable.try_await(h);
   }
 };
@@ -84,7 +85,8 @@ struct when_all_ready_awaitable<std::tuple<Tasks...>> final {
    private:
     bool is_ready() const noexcept { return latch_.is_ready(); }
 
-    bool try_await(std::coroutine_handle<> awaiting_coroutine) noexcept;
+    std::coroutine_handle<> try_await(
+        std::coroutine_handle<> awaiting_coroutine) noexcept;
 
    private:
     utils::latch latch_;
@@ -116,7 +118,8 @@ struct when_all_ready_awaitable<Container> final {
    private:
     bool is_ready() const noexcept { return latch_.is_ready(); }
 
-    bool try_await(std::coroutine_handle<> awaiting_coroutine) noexcept;
+    std::coroutine_handle<> try_await(
+        std::coroutine_handle<> awaiting_coroutine) noexcept;
 
    private:
     utils::latch latch_;
@@ -165,7 +168,9 @@ class promise_base {
   constexpr std::suspend_always initial_suspend() const noexcept { return {}; }
   constexpr final_awaiter<T> final_suspend() const noexcept { return {}; }
 
-  void start(utils::latch& latch);
+  std::coroutine_handle<Derived> prepare(utils::latch& latch) noexcept;
+
+  void start(utils::latch& latch) noexcept;
 
   std::coroutine_handle<Derived> get_return_object() noexcept;
 
@@ -215,6 +220,8 @@ class when_all_task<T, nothrow>::type final
 
  private:
   void start(utils::latch& latch) noexcept;
+
+  std::coroutine_handle<> prepare(utils::latch& latch) noexcept;
 };
 
 }  // namespace _when_all

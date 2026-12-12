@@ -2,6 +2,8 @@
 #define CORO_CORE_WHEN_ALL_INL
 
 #include <coroutine>
+#include <cstddef>
+#include <ranges>
 #include <tuple>
 #include <type_traits>
 #include <utility>
@@ -44,11 +46,16 @@ CORO_FUNC auto when_all_ready_awaitable<
 
 template <typename... Tasks>
   requires(sizeof...(Tasks) > 0)
-CORO_FUNC bool when_all_ready_awaitable<std::tuple<Tasks...>>::type::try_await(
+CORO_FUNC std::coroutine_handle<>
+when_all_ready_awaitable<std::tuple<Tasks...>>::type::try_await(
     const std::coroutine_handle<> awaiting_coroutine) noexcept {
-  std::apply([this](auto&... tasks) noexcept { (tasks.start(latch_), ...); },
-             tasks_);
-  return latch_.try_await(awaiting_coroutine);
+  latch_.set_awaiting_coroutine(awaiting_coroutine);
+
+  [this]<std::size_t... Indices>(std::index_sequence<Indices...>) noexcept {
+    (std::get<Indices>(tasks_).start(latch_), ...);
+  }(std::make_index_sequence<sizeof...(Tasks) - 1>{});
+
+  return std::get<sizeof...(Tasks) - 1>(tasks_).prepare(latch_);
 }
 
 template <std::ranges::sized_range Container>
@@ -80,13 +87,26 @@ when_all_ready_awaitable<Container>::type::operator co_await() && noexcept
 }
 
 template <std::ranges::sized_range Container>
-CORO_FUNC bool when_all_ready_awaitable<Container>::type::try_await(
+CORO_FUNC std::coroutine_handle<>
+when_all_ready_awaitable<Container>::type::try_await(
     const std::coroutine_handle<> awaiting_coroutine) noexcept {
+  const auto count = std::ranges::size(tasks_);
+  if (count == 0) {
+    return awaiting_coroutine;
+  }
+
+  latch_.set_awaiting_coroutine(awaiting_coroutine);
+
+  auto remaining = count;
   for (auto&& task : tasks_) {
+    if (--remaining == 0) {
+      return task.prepare(latch_);
+    }
     task.start(latch_);
   }
 
-  return latch_.try_await(awaiting_coroutine);
+  CORO_ASSERT(false);
+  std::unreachable();
 }
 
 template <typename T>
@@ -98,9 +118,15 @@ CORO_FUNC std::coroutine_handle<> final_awaiter<T>::await_suspend(
 }
 
 template <typename T, typename Derived>
-CORO_INLINE void promise_base<T, Derived>::start(utils::latch& latch) {
+CORO_INLINE std::coroutine_handle<Derived> promise_base<T, Derived>::prepare(
+    utils::latch& latch) noexcept {
   latch_ = &latch;
-  get_return_object().resume();
+  return get_return_object();
+}
+
+template <typename T, typename Derived>
+CORO_INLINE void promise_base<T, Derived>::start(utils::latch& latch) noexcept {
+  prepare(latch).resume();
 }
 
 template <typename T, typename Derived>
@@ -156,6 +182,12 @@ template <typename T, bool nothrow>
 CORO_FUNC void when_all_task<T, nothrow>::type::start(
     utils::latch& latch) noexcept {
   this->coro_.promise().start(latch);
+}
+
+template <typename T, bool nothrow>
+CORO_FUNC std::coroutine_handle<> when_all_task<T, nothrow>::type::prepare(
+    utils::latch& latch) noexcept {
+  return this->coro_.promise().prepare(latch);
 }
 
 }  // namespace coro::_when_all
