@@ -134,7 +134,8 @@ struct final_awaiter {
 
   template <typename Promise>
     requires std::derived_from<Promise, promise_base<T, Promise>>
-  void await_suspend(std::coroutine_handle<Promise> coro) const noexcept;
+  std::coroutine_handle<> await_suspend(
+      std::coroutine_handle<Promise> coro) const noexcept;
 };
 
 template <typename T, bool nothrow>
