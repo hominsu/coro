@@ -40,7 +40,7 @@ class promise_base {
   constexpr std::suspend_always initial_suspend() const noexcept { return {}; }
   constexpr final_awaiter<T> final_suspend() const noexcept { return {}; }
 
-  void start(sync_manual_reset_event& event);
+  void start(sync_manual_reset_event& event) noexcept;
 
   std::coroutine_handle<Derived> get_return_object() noexcept;
 

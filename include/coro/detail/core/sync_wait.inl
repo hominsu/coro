@@ -20,7 +20,7 @@ CORO_FUNC void final_awaiter<T>::await_suspend(
 
 template <typename T, typename Derived>
 CORO_INLINE void promise_base<T, Derived>::start(
-    sync_manual_reset_event& event) {
+    sync_manual_reset_event& event) noexcept {
   event_ = &event;
   get_return_object().resume();
 }
