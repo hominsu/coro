@@ -33,7 +33,7 @@ CORO_FUNC bool mutex::awaiter_base::await_suspend(
     std::coroutine_handle<> h) noexcept {
   coro_ = h;
 
-  std::uintptr_t old_state = mux_.state_.load(std::memory_order_acquire);
+  std::uintptr_t old_state = mux_.state_.load(std::memory_order_relaxed);
 
   for (;;) {
     if (old_state == _mutex::not_locked) {

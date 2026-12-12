@@ -47,7 +47,7 @@ CORO_FUNC bool async_manual_reset_event::is_set() const noexcept {
 
 CORO_FUNC void async_manual_reset_event::reset() noexcept {
   void* old_val = this;
-  state_.compare_exchange_strong(old_val, nullptr, std::memory_order_acquire);
+  state_.compare_exchange_strong(old_val, nullptr, std::memory_order_relaxed);
 }
 
 CORO_INLINE async_manual_reset_event::awaiter
