@@ -13,7 +13,7 @@ class latch {
       : count_(count + 1), awaiting_coroutine_(nullptr) {}
 
   bool is_ready() const noexcept {
-    return static_cast<bool>(awaiting_coroutine_);
+    return count_.load(std::memory_order_acquire) == 0;
   }
 
   bool try_await(const std::coroutine_handle<> awaiting_coroutine) noexcept {
@@ -21,10 +21,11 @@ class latch {
     return count_.fetch_sub(1, std::memory_order_acq_rel) > 1;
   }
 
-  void count_down() noexcept {
+  [[nodiscard]] std::coroutine_handle<> count_down() noexcept {
     if (count_.fetch_sub(1, std::memory_order_acq_rel) == 1) {
-      awaiting_coroutine_.resume();
+      return awaiting_coroutine_;
     }
+    return std::noop_coroutine();
   }
 
  private:

@@ -1,8 +1,10 @@
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <span>
 #include <string>
 #include <type_traits>
 #include <vector>
@@ -82,6 +84,8 @@ TYPED_TEST(WhenAllContractTest, MultipleArgs) {
 
   auto when_all_task = coro::when_all(make_task(started1, event1, 1),
                                       make_task(started2, event2, 2));
+  auto awaiter = when_all_task.operator co_await();
+  EXPECT_FALSE(awaiter.await_ready());
   EXPECT_FALSE(started1);
   EXPECT_FALSE(started2);
 
@@ -97,11 +101,14 @@ TYPED_TEST(WhenAllContractTest, MultipleArgs) {
       [&]() -> void_task {
         EXPECT_TRUE(started1);
         EXPECT_TRUE(started2);
+        EXPECT_FALSE(awaiter.await_ready());
 
         event2.set();
+        EXPECT_FALSE(awaiter.await_ready());
         EXPECT_FALSE(finished);
 
         event1.set();
+        EXPECT_TRUE(awaiter.await_ready());
         EXPECT_TRUE(finished);
         co_return;
       }()));
@@ -311,6 +318,32 @@ TYPED_TEST(WhenAllContractTest, WhenAllWithVectorOfVoidTasks) {
     EXPECT_TRUE(finished);
     co_return;
   }()));
+}
+
+coro::task<std::size_t> when_all_chain(
+    std::span<coro::async_manual_reset_event> gates) {
+  co_await gates.front();
+  if (gates.size() == 1) {
+    co_return 1;
+  }
+
+  auto [depth] = co_await coro::when_all(when_all_chain(gates.subspan(1)));
+  co_return depth + 1;
+}
+
+TEST(WhenAllTest, DeepCompletionChainsDoNotOverflowStack) {
+  std::vector<coro::async_manual_reset_event> gates(100'000);
+  auto chain = when_all_chain(gates);
+  chain.get_handle().resume();
+
+  for (std::size_t i = 0; i + 1 < gates.size(); ++i) {
+    gates[i].set();
+  }
+  EXPECT_FALSE(chain.is_ready());
+
+  gates.back().set();
+  ASSERT_TRUE(chain.is_ready());
+  EXPECT_EQ(coro::sync_wait(chain), gates.size());
 }
 
 TEST(WhenAllTest, IfAnyTaskThrows) {

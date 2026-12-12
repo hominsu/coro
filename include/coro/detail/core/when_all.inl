@@ -92,9 +92,9 @@ CORO_FUNC bool when_all_ready_awaitable<Container>::type::try_await(
 template <typename T>
 template <typename Promise>
   requires std::derived_from<Promise, promise_base<T, Promise>>
-CORO_FUNC void final_awaiter<T>::await_suspend(
+CORO_FUNC std::coroutine_handle<> final_awaiter<T>::await_suspend(
     std::coroutine_handle<Promise> coro) const noexcept {
-  coro.promise().latch_->count_down();
+  return coro.promise().latch_->count_down();
 }
 
 template <typename T, typename Derived>
